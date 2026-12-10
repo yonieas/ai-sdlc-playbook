@@ -92,8 +92,9 @@ trailing period, at most 72 characters. One commit per subtask; the subject
 carries `**T<n>**`, which is what `session-start.sh --check` matches a tick
 against. Attribution follows `commit_attribution` in the profile.
 
-**Branch naming.** `feat/<slug>`, where `<slug>` is the feature name on line 1 of
-`docs/PLAN.md`. `/skill:plan` creates it at the end of gate 2.
+**Branch naming.** `feat/<slug>`, where `<slug>` is the feature name lowercased
+with spaces replaced by hyphens. The same slug selects `docs/plans/<slug>.md`.
+`/skill:plan` creates the branch at the end of gate 2.
 
 Nothing is committed on the integration branch: branch protection refuses a
 direct push, and `session-start.sh --check` refuses to verify a plan while you
@@ -221,7 +222,7 @@ what is already on disk:
 | Question | Answered by |
 |---|---|
 | what is done | `git log` — one commit per subtask, naming `**T<n>**` and its `AC-n` |
-| what is next | the first unticked box in `docs/PLAN.md` |
+| what is next | the first unticked box in `docs/plans/<slug>.md` |
 | what is open | the PR body's GAP list |
 | how to build/run | `.omp/project-profile.md` |
 | what the words mean | `CONTEXT.md` |
@@ -232,9 +233,18 @@ plan *and* progress in one artefact, so they cannot disagree — and a session
 that dies mid-subtask is resumable, because the first unticked box is the
 position.
 
-**One plan, one path:** `docs/PLAN.md`. Not a per-feature filename — a session
-must never have to work out which plan file is current. Shipped plans move to
-`docs/plans/<feature>.md`, and `/skill:plan` archives rather than overwrites.
+**One plan per feature branch, path derived from the branch:** branch
+`feat/<slug>` reads `docs/plans/<slug>.md`. A session still never has to work
+out which plan file is current, and two worktrees on two features add different
+files instead of colliding on one path. The plan stays at that path after
+merge; there is no archive move. `/skill:plan` refuses to overwrite an existing
+plan.
+
+Parallel worktrees can still collide on the shared intent documents —
+`docs/Requirements.md`, `docs/Architecture.md`, `docs/DESIGN.md`, `CONTEXT.md`,
+`docs/adr/`, `.omp/project-profile.md`, and any source file both features touch.
+The plan path removes the structural conflict, not every conflict. A coordinator
+must still serialize merges or resolve those files by hand.
 
 Three mechanisms make the plan hard to lie about:
 

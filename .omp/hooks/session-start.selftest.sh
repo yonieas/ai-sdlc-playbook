@@ -24,7 +24,8 @@ check() { # check <name> <expected-substring> <actual>
 REPO="$(mktemp -d)"; trap 'rm -rf "$REPO"' EXIT
 git -C "$REPO" init -q
 git -C "$REPO" config user.email t@t.t; git -C "$REPO" config user.name t
-mkdir -p "$REPO/docs"
+mkdir -p "$REPO/docs/plans"
+git -C "$REPO" checkout -q -b feat/checkout
 run() { (cd "$REPO" && OMP_PROJECT_DIR="$REPO" bash "$HOOK" 2>&1); }
 
 # no plan -> silent, and must not error
@@ -33,7 +34,7 @@ out="$(run)"; code=$?
   || { printf 'FAIL  %-30s out=%q code=%s\n' "no-plan-is-silent" "$out" "$code"; FAILED=1; }
 
 # partial progress
-cat >"$REPO/docs/PLAN.md" <<'MD'
+cat >"$REPO/docs/plans/checkout.md" <<'MD'
 # feat-checkout
 - [x] T1  endpoint POST /orders      AC-1, AC-2
 - [x] T2  form checkout              AC-3
@@ -46,7 +47,7 @@ check "names-next-subtask"     "next: T3"          "$out"
 check "offers-resume"          "resume: /skill:build"    "$out"
 
 # a nested/inline checklist in a task description must not be counted
-cat >>"$REPO/docs/PLAN.md" <<'MD'
+cat >>"$REPO/docs/plans/checkout.md" <<'MD'
 - [ ] T5  notes
       - [ ] not a task
 MD
@@ -54,27 +55,43 @@ out="$(run)"
 check "ignores-nested-boxes"   "2/5 subtasks done" "$out"
 
 # completion
-sed -i 's/^- \[ \]/- [x]/' "$REPO/docs/PLAN.md"
+sed -i 's/^- \[ \]/- [x]/' "$REPO/docs/plans/checkout.md"
 out="$(run)"
 check "detects-complete"       "5/5 subtasks done" "$out"
 check "points-at-ship"         "run /skill:ship"         "$out"
 
-# dirty tree, ignoring PLAN.md itself
+# dirty tree, ignoring the branch's plan file
 printf 'x\n' >"$REPO/src.js"
-cat >"$REPO/docs/PLAN.md" <<'MD'
+cat >"$REPO/docs/plans/checkout.md" <<'MD'
 # feat-checkout
 - [ ] T1  work
 MD
 out="$(run)"
 check "warns-dirty-tree"       "1 uncommitted file" "$out"
 
-# PLAN.md alone is not "dirty" — it is expected to change as boxes get ticked
+# the plan file alone is not "dirty" — it is expected to change as boxes get ticked
 git -C "$REPO" add -A >/dev/null 2>&1 && git -C "$REPO" commit -qm init
-sed -i 's/^- \[ \]/- [x]/' "$REPO/docs/PLAN.md"
+sed -i 's/^- \[ \]/- [x]/' "$REPO/docs/plans/checkout.md"
 out="$(run)"
 check "plan-edit-not-dirty"    "1/1 subtasks done" "$out"
 [[ "$out" != *"dirty tree"* ]] && printf 'PASS  %-30s yes\n' "plan-edit-not-dirty-tree" \
-  || { printf 'FAIL  %-30s PLAN.md counted as dirty\n' "plan-edit-not-dirty-tree"; FAILED=1; }
+  || { printf 'FAIL  %-30s plan counted as dirty\n' "plan-edit-not-dirty-tree"; FAILED=1; }
+
+# the plan path comes from the branch: another feature's plan is invisible
+cat >"$REPO/docs/plans/other.md" <<'MD'
+# other
+- [x] T1 hijacked
+MD
+out="$(run)"
+check "ignores-other-branch-plan" "1/1 subtasks done" "$out"
+rm -f "$REPO/docs/plans/other.md"
+
+# a non-feature branch has no plan path, even when a plan file exists
+git -C "$REPO" checkout -q -b scratch
+out="$(run)"
+[[ "$out" == "" ]] && printf 'PASS  %-30s silent\n' "non-feature-branch-is-silent" \
+  || { printf 'FAIL  %-30s out=%q\n' "non-feature-branch-is-silent" "$out"; FAILED=1; }
+git -C "$REPO" checkout -q feat/checkout
 
 # --- --check: a ticked box must have a commit naming it --------------------
 # The fixture needs a real integration branch AND a feature branch: the check is
@@ -82,11 +99,11 @@ check "plan-edit-not-dirty"    "1/1 subtasks done" "$out"
 # branch itself, so a bare repo on main tests nothing.
 CR="$(mktemp -d)"; git -C "$CR" init -q -b main
 git -C "$CR" config user.email t@t.t; git -C "$CR" config user.name t
-mkdir -p "$CR/docs" "$CR/.omp"
+mkdir -p "$CR/docs/plans" "$CR/.omp"
 printf 'integration_branch: main\n' >"$CR/.omp/project-profile.md"
 printf 'x\n' >"$CR/base.js"; git -C "$CR" add -A; git -C "$CR" commit -qm 'chore: base'
 git -C "$CR" checkout -q -b feat/x
-cat >"$CR/docs/PLAN.md" <<'MD'
+cat >"$CR/docs/plans/x.md" <<'MD'
 # feat-x
 - [x] **T1** done thing
 - [ ] **T2** pending thing
@@ -108,7 +125,7 @@ out="$(rcheck)"; code=$?
   || { printf 'FAIL  %-30s code=%s out=%q\n' "check-accepts-earned-tick" "$code" "$out"; FAILED=1; }
 
 # a commit naming the WRONG task must not satisfy the tick
-sed -i 's/^- \[ \] \*\*T2\*\*/- [x] **T2**/' "$CR/docs/PLAN.md"
+sed -i 's/^- \[ \] \*\*T2\*\*/- [x] **T2**/' "$CR/docs/plans/x.md"
 git -C "$CR" commit -qam 'docs: tick T2' 2>/dev/null
 out="$(rcheck)"; code=$?
 [[ "$code" == "1" && "$out" == *"T2"* ]] \
@@ -123,7 +140,7 @@ out="$(rcheck)"; code=$?
 # the fixture proves nothing.
 CR2="$(mktemp -d)"; git -C "$CR2" init -q -b main
 git -C "$CR2" config user.email t@t.t; git -C "$CR2" config user.name t
-mkdir -p "$CR2/docs" "$CR2/.omp"
+mkdir -p "$CR2/docs/plans" "$CR2/.omp"
 printf 'integration_branch: main\n' >"$CR2/.omp/project-profile.md"
 printf 'x\n' >"$CR2/base.js"; git -C "$CR2" add -A; git -C "$CR2" commit -qm 'chore: base'
 
@@ -136,7 +153,7 @@ git -C "$CR2" merge -q --no-ff feat/one -m 'Merge feat/one'
 
 # feature two starts from the merged main and ticks T1 without doing it
 git -C "$CR2" checkout -q -b feat/two
-printf '# feature-two\n- [x] **T1** not actually done\n' >"$CR2/docs/PLAN.md"
+printf '# feature-two\n- [x] **T1** not actually done\n' >"$CR2/docs/plans/two.md"
 git -C "$CR2" add -A; git -C "$CR2" commit -qm 'docs: start feature two'
 
 rcheck2() { (cd "$CR2" && OMP_PROJECT_DIR="$CR2" bash "$HOOK" --check 2>&1); }
@@ -158,8 +175,8 @@ out="$(rcheck2)"; code=$?
 # A pre-push gate that reports PASS because it could not look is worse than no
 # gate, so each of these must exit 1 rather than silently passing.
 
-# on the integration branch itself — checked BEFORE the plan file, because after
-# a merge the plan is archived and "not found" would hide the real problem
+# on the integration branch itself — checked BEFORE the plan file, because there
+# is no active plan there and "not found" would hide the real problem
 git -C "$CR2" checkout -q main
 out="$(rcheck2)"; code=$?
 [[ "$code" == "1" && "$out" == *"ON main"* ]] \
@@ -167,13 +184,13 @@ out="$(rcheck2)"; code=$?
   || { printf 'FAIL  %-30s code=%s out=%q\n' "check-refuses-on-integration" "$code" "$out"; FAILED=1; }
 git -C "$CR2" checkout -q feat/two
 
-# no PLAN.md -> fail closed
-mv "$CR2/docs/PLAN.md" "$CR2/docs/PLAN.md.bak"
+# no plan at the branch path -> fail closed
+mv "$CR2/docs/plans/two.md" "$CR2/docs/plans/two.md.bak"
 out="$(rcheck2)"; code=$?
 [[ "$code" == "1" && "$out" == *"not found"* ]] \
   && printf 'PASS  %-30s %s\n' "check-fails-without-plan" "exit 1" \
   || { printf 'FAIL  %-30s code=%s out=%q\n' "check-fails-without-plan" "$code" "$out"; FAILED=1; }
-mv "$CR2/docs/PLAN.md.bak" "$CR2/docs/PLAN.md"
+mv "$CR2/docs/plans/two.md.bak" "$CR2/docs/plans/two.md"
 
 # unresolvable integration branch -> fail, do not guess
 printf 'integration_branch: trunk\n' >"$CR2/.omp/project-profile.md"

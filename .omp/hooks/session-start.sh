@@ -4,7 +4,7 @@
 #
 # WHY: the pipeline is autonomous between gates 2 and 7, which means a session
 # often begins with no human to say what is going on. Progress lives in
-# docs/PLAN.md, but nothing made a new session *look* at it — so an agent could
+# docs/plans/<slug>.md, but nothing made a new session *look* at it — so an agent could
 # start work without knowing a subtask was half-finished.
 #
 # Deliberately LOCAL and instant: no network, no gh call. A session-start read-out
@@ -23,7 +23,14 @@ cd "$PROJECT_DIR" 2>/dev/null || exit 0
 # shellcheck source=lib/profile.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/profile.sh"
 
-PLAN="docs/PLAN.md"
+# One plan per feature branch, at a path derived from the branch. Parallel
+# worktrees then add different files instead of fighting over one PLAN.md.
+plan_for_branch() {
+  case "${1:-}" in
+    feat/*) printf 'docs/plans/%s.md\n' "${1#feat/}" ;;
+    *) return 0 ;;
+  esac
+}
 
 # --check: does every ticked task have a commit naming it? Ticking a box without
 # doing the work is the cheapest way to look finished, and nothing else would
@@ -65,9 +72,18 @@ if [[ "${1:-}" == "--check" ]]; then
     exit 1
   fi
 
+  # The plan path comes from the branch, so a worktree cannot read or tick
+  # another feature's plan. A branch outside feat/<slug> has no plan path.
+  PLAN="$(plan_for_branch "$CURRENT_BRANCH")"
+  if [[ -z "$PLAN" ]]; then
+    printf 'PLAN CHECK FAIL — branch %q is not feat/<slug>, so it has no plan path.\n' "${CURRENT_BRANCH:-detached}"
+    printf '      /skill:plan creates the branch and docs/plans/<slug>.md together.\n'
+    exit 1
+  fi
+
   # Checked after the branch, not before: on the integration branch right after
-  # a merge the plan has been archived and legitimately does not exist, so
-  # "PLAN.md not found" would hide the actual problem (you are on main).
+  # a merge there is no active plan, so "plan not found" would hide the actual
+  # problem (you are on main).
   [[ -f "$PLAN" ]] || { printf 'PLAN CHECK FAIL — %s not found. Nothing to check.\n' "$PLAN"; exit 1; }
 
   LOG="$(git log --pretty=%s "$BASE..HEAD" 2>/dev/null)"
@@ -87,7 +103,10 @@ if [[ "${1:-}" == "--check" ]]; then
   exit 0
 fi
 
-[[ -f "$PLAN" ]] || exit 0
+[[ -n "$(git rev-parse --git-dir 2>/dev/null || true)" ]] || exit 0
+BRANCH="$(git branch --show-current 2>/dev/null || true)"
+PLAN="$(plan_for_branch "$BRANCH")"
+[[ -n "$PLAN" && -f "$PLAN" ]] || exit 0
 
 # Which feature, and how far along. Counts only top-level task boxes, so a
 # nested checklist inside a task description cannot inflate the total.
@@ -113,7 +132,7 @@ printf '  next: %s\n' "$(grep -m1 -E '^- \[ \]' "$PLAN" | sed 's/^- \[ \] *//')"
 # A dirty tree at session start means a previous session ended mid-subtask.
 # Say so here rather than letting the next session discover it by accident.
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  DIRTY="$(git status --porcelain -- . ':(exclude)docs/PLAN.md' 2>/dev/null | wc -l)"
+  DIRTY="$(git status --porcelain -- . ":(exclude)$PLAN" 2>/dev/null | wc -l)"
   [[ "$DIRTY" -gt 0 ]] && \
     printf '  dirty tree: %s uncommitted file(s) — a previous session may have stopped mid-subtask\n' "$DIRTY"
 fi

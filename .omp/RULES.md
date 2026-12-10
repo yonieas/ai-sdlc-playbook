@@ -32,14 +32,16 @@ implement → validate → commit, looping per subtask → 4-agent review → CI
 
 | Need | Read |
 |---|---|
-| **Where the work stands** | `docs/PLAN.md` — the first unticked box is the position |
+| **Where the work stands** | `docs/plans/<branch-slug>.md` — the first unticked box is the position |
 | Stack, commands, ports, globs | `.omp/project-profile.md` |
 | Domain vocabulary | `CONTEXT.md` |
 | Why a decision was made | `docs/adr/` |
 | The process itself | `docs/SDLC.md` |
 | What we're building | `docs/Requirements.md` |
 
-`docs/PLAN.md` is the contract for *progress*: one plan per repo, one fixed
+`docs/plans/<slug>.md` is the contract for *progress*: one plan per feature
+branch, path derived from the branch (`feat/<slug>` → `docs/plans/<slug>.md`).
+Parallel worktrees therefore add different files instead of fighting over one
 path. The `session_start` handler prints where you are, and
 `bash .omp/hooks/session-start.sh --check` verifies every ticked box has a
 commit naming it. Never tick a box for work that is not committed.

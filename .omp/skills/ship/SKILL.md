@@ -25,7 +25,7 @@ cannot see each other or the implementer's notes.
 
 ```json
 {
-  "context": "The current diff, docs/Requirements.md, docs/PLAN.md, .omp/RULES.md, .omp/project-profile.md, docs/SDLC.md, and CONTEXT.md.",
+  "context": "The current diff, docs/Requirements.md, docs/plans/<slug>.md, .omp/RULES.md, .omp/project-profile.md, docs/SDLC.md, and CONTEXT.md.",
   "tasks": [
     { "agent": "spec-reviewer", "task": "Review the diff against every AC-n. Emit SPEC: PASS or SPEC: FAIL.", "solutionSpace": "One review: the requirements are fixed; find what is missing or wrong." },
     { "agent": "standards-reviewer", "task": "Review the diff against the repo's written rules. Emit STANDARDS: PASS or STANDARDS: FAIL.", "solutionSpace": "One review: the rules are written; find violations." },
@@ -58,7 +58,7 @@ Before pushing, confirm the plan is honest:
 bash .omp/hooks/session-start.sh --check
 ```
 
-This verifies every ticked box in `docs/PLAN.md` has a commit naming its
+This verifies every ticked box in `docs/plans/<slug>.md` has a commit naming its
 `**T<n>**`. Ticking a box without doing the work is the cheapest way to look
 finished, and nothing else would catch it. A failure here means either the work
 is missing or a commit subject is wrong — fix it rather than proceeding.
@@ -144,7 +144,5 @@ Ask explicitly: **"Merge, or hold?"**
 - **Never re-run CI hoping for green.** If it is flaky, that is a finding.
 - **Do not pad the GAP list** to look careful, and do not empty it to look
   clean. It is the one artefact the human at gate 7 actually reads.
-- **Archive the plan after merge, not before.** Once the human has merged, move
-  `docs/PLAN.md` to `docs/plans/<feature>.md` in a small follow-up commit, so
-  the next feature starts from an empty plan. `/skill:plan` will refuse to
-  overwrite a completed plan and offer to archive it for you.
+- **The plan already lives at its final path.** `docs/plans/<slug>.md` is the
+  record of that feature; there is no archive move. Do not delete it.
