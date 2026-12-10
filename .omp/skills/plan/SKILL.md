@@ -65,12 +65,30 @@ If the project has no UI, skip this file.
 
 ## Gate 2 — architecture and subtasks (agent-led)
 
-### 1. Read the contract
+### 1. Check the branch before writing anything
+
+Read the current branch and the integration branch first:
+
+```bash
+git branch --show-current
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+```
+
+- On the integration branch (`main` by default): a new plan starts here.
+- On `feat/<slug>`: this is a resumed plan, not a new one. The plan path must be
+  `docs/plans/<slug>.md`. If the feature you are about to plan has a different
+  slug, stop and ask — do not write a new plan onto another feature's branch.
+- On any other branch: stop. Work belongs on `feat/<slug>`.
+
+Do this before the checklist is written, so a wrong branch never receives a
+plan file.
+
+### 2. Read the contract
 
 `docs/Requirements.md` in full, plus `CONTEXT.md` for vocabulary, `.omp/RULES.md`
 for invariants, and any relevant ADRs. Use the domain's words, not new ones.
 
-### 2. Challenge scope before designing — the ponytail gate
+### 3. Challenge scope before designing — the ponytail gate
 
 For each thing the requirements imply building, walk the ladder and stop at the
 first rung that holds:
@@ -81,7 +99,7 @@ dependency do it · 6. can it be one line · 7. only then, write it
 
 Record what you cut and why. A subtask is easiest to delete before it exists.
 
-### 3. Check every library against current docs
+### 4. Check every library against current docs
 
 **If the plan touches a library, or adds a dependency, look it up.** Do not
 design against remembered APIs; that is how a plan ends up confident and wrong.
@@ -94,7 +112,7 @@ available, say so and stop: do not design against remembered APIs.
 the lookup is mandatory and its result must appear in your report.** An added
 dependency with no lookup is an unverified guess about an API.
 
-### 4. Write the contracts
+### 5. Write the contracts
 
 Per `docs/Requirements.md`'s `verify:` lines and the conventions you set here,
 write the feature's contracts **before** the code that must satisfy them:
@@ -109,7 +127,7 @@ inventing one.
 A contract written first is a spec that code is checked against. One written
 afterwards is a description of whatever got built.
 
-### 5. Cut subtasks as vertical slices
+### 6. Cut subtasks as vertical slices
 
 Each subtask is a **tracer bullet**: a thin cut that goes end to end — its
 contract, its backend, its UI, its test. Not "the database layer", then "the API
@@ -124,7 +142,7 @@ Each subtask declares:
   codebase the better
 - **layers** — which verification layers apply
 
-### 6. Write the checklist — `docs/plans/<slug>.md`
+### 7. Write the checklist — `docs/plans/<slug>.md`
 
 **One plan per feature branch, path derived from the branch.** Branch
 `feat/<slug>` reads `docs/plans/<slug>.md`; the `session_start` handler derives
@@ -132,8 +150,9 @@ it, so no session ever guesses which file is current. Two worktrees on two
 features add two different files, so parallel builds do not fight over one
 `PLAN.md`.
 
-`<slug>` is the feature name lowercased with spaces replaced by hyphens. Decide
-it now; step 7 creates the branch that selects this exact path.
+`<slug>` is the feature name lowercased with spaces replaced by hyphens. On the
+integration branch, step 8 creates `feat/<slug>`. On an existing `feat/<slug>`
+branch, that branch's slug is the only path you may write.
 
 **If `docs/plans/<slug>.md` already exists**, read it first:
 
@@ -142,10 +161,6 @@ it now; step 7 creates the branch that selects this exact path.
 - partly ticked → a feature is in flight. Do not start a second plan for the
   same slug. Tell the user, and offer to finish it (`/skill:build`) or abandon
   it explicitly
-
-If `docs/PLAN.md` exists from an older copy of this playbook, move it to
-`docs/plans/<slug>.md` for the current branch and remove the old path. The
-fixed path is no longer read.
 
 Use this shape exactly. The workflow's `session_start` handler parses it —
 counts `- [x]` against `- [ ]`, names the next task, and warns about a dirty
@@ -175,7 +190,7 @@ Rules the parser depends on:
   believed.
 - **Line 1 is `# <feature>`** — the handler prints it as the feature name.
 
-### 7. Create the feature branch
+### 8. Create the feature branch
 
 Nothing is committed on the integration branch, so the branch has to exist before
 `/skill:build` starts. Create it here — the plan file is the only uncommitted
@@ -186,9 +201,10 @@ git switch -c "feat/<slug>"
 ```
 
 The branch and the plan path must agree: `feat/<slug>` selects
-`docs/plans/<slug>.md`. **Idempotent:** if you are already on the feature
-branch, do nothing. If you are on a *different* feature branch, stop and ask —
-that is a resumed session, not a new plan.
+`docs/plans/<slug>.md`. **Idempotent:** if step 1 found you already on the
+feature branch for this plan, do nothing. If you are on a *different* feature
+branch, step 1 must have stopped you before any plan file was written — that is
+a resumed session, not a new plan.
 
 The convention is written in `docs/SDLC.md`, which is the source
 `standards-reviewer` cites at gate 5. A convention that only exists as a habit

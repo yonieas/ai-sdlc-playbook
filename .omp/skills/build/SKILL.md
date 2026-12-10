@@ -38,7 +38,7 @@ on disk.
 4. **Which branch are you on?** `git branch --show-current` must not be
    `integration_branch` from the profile. Work committed there bypasses the PR
    and gate 7 entirely. If you are on it, stop and create the feature branch
-   (`/skill:plan` step 7 does this) — do not commit and sort it out later. Also
+   (`/skill:plan` step 8 does this) — do not commit and sort it out later. Also
    compare against the `Branch:` line in `docs/plans/<slug>.md`; if they disagree, say
    so rather than switching, because a plan from a different branch is a
    different feature
