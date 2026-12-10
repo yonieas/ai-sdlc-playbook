@@ -1,0 +1,191 @@
+#!/usr/bin/env bash
+# test_gate.sh — end-to-end native test for the commit gate.
+#
+# The gate is the one place the pipeline claims to be *machine*-enforced. A gate
+# that fails open looks identical to a gate that works, so this test proves the
+# denials actually happen rather than trusting the docs.
+#
+# Builds a throwaway repo, runs the gate script with realistic command strings,
+# and asserts on its exit code:
+#   2 = deny
+#   0 = allow
+#
+# Run: bash .omp/hooks/test_gate.sh
+#
+# NOTE: this tests the shell gate and the sentinel. That omp itself invokes the
+# extension on `tool_call` and `assistant_message` is harness behaviour this cannot
+# reach; verify that separately by making a real commit with no sentinel and
+# watching it be refused.
+
+set -uo pipefail
+
+HOOKS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GATE="$HOOKS_DIR/commit-gate.sh"
+SENTINEL_WRITER="$HOOKS_DIR/validator-sentinel.sh"
+FAILED=0
+
+pass() { printf 'PASS  %-34s %s\n' "$1" "$2"; }
+fail() { printf 'FAIL  %-34s %s\n' "$1" "$2"; FAILED=1; }
+
+REPO="$(mktemp -d)"; trap 'rm -rf "$REPO"' EXIT
+git -C "$REPO" init -q
+git -C "$REPO" config user.email t@t.t
+git -C "$REPO" config user.name t
+mkdir -p "$REPO/src"
+printf 'seed\n' >"$REPO/README.md"
+printf 'export const a = 1\n' >"$REPO/src/code.js"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm seed
+
+# NOTE: mutable fixture is a NON-markdown file on purpose. The gate excludes
+# *.md from the validated diff so that ticking a plan checkbox cannot
+# invalidate a passing verdict — see the boundary note in commit-gate.sh.
+CODE="$REPO/src/code.js"
+
+# run_gate <command> -> exit code
+run_gate() {
+  local cmd="$1"
+  (cd "$REPO" && OMP_PROJECT_DIR="$REPO" bash "$GATE" "$cmd" >/dev/null 2>&1)
+  printf '%s' "$?"
+}
+
+# run_sentinel <validator-final-message>
+run_sentinel() {
+  local msg="$1"
+  (cd "$REPO" && OMP_PROJECT_DIR="$REPO" bash "$SENTINEL_WRITER" "$msg" >/dev/null 2>&1)
+}
+
+cd "$REPO" || exit 1
+
+# --- 1. not a commit: gate must stay out of the way --------------------------
+r="$(run_gate 'pnpm test')"
+[[ "$r" == "0" ]] && pass "ignores-non-commit" "$r" || fail "ignores-non-commit" "$r"
+
+r="$(run_gate 'echo "git commit -m fake"')"
+[[ "$r" == "0" ]] && pass "ignores-commit-in-string" "$r" || fail "ignores-commit-in-string" "$r"
+
+# --- 2. commit with NO sentinel: must DENY ----------------------------------
+printf 'const b = 2\n' >>"$CODE"
+out="$(cd "$REPO" && OMP_PROJECT_DIR="$REPO" bash "$GATE" 'git commit -m "feat: thing"' 2>&1)"; code=$?
+[[ "$code" == "2" && "$out" == *"Blocked:"* ]] \
+  && pass "denies-commit-without-verdict" "exit 2, reason printed" \
+  || fail "denies-commit-without-verdict" "exit $code, out=$out"
+
+r="$(run_gate 'cd . && git commit -am "x"')"
+[[ "$r" == "2" ]] && pass "matches-after-&&" "$r" || fail "matches-after-&&" "$r"
+
+# --- 3. after a PASSING verdict for the current diff: must ALLOW ------------
+run_sentinel "VERDICT: PASS
+some evidence"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "0" ]] && pass "allows-commit-after-pass" "$r" || fail "allows-commit-after-pass" "$r"
+
+# --- 4. code changes AFTER the verdict: must DENY (the stale-tree trap) -----
+printf 'const c = 3\n' >>"$CODE"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "denies-stale-verdict" "$r" || fail "denies-stale-verdict" "$r"
+
+# --- 5. a FAILING verdict must not open the gate ----------------------------
+run_sentinel "VERDICT: FAIL
+because reasons"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "fail-verdict-keeps-gate-shut" "$r" || fail "fail-verdict-keeps-gate-shut" "$r"
+
+# --- 6. sentinel does not survive into the next subtask ---------------------
+run_sentinel "VERDICT: PASS"
+git -C "$REPO" add -A && git -C "$REPO" commit -qm "feat: thing" 2>/dev/null
+printf 'const d = 4\n' >>"$CODE"
+r="$(run_gate 'git commit -m "feat: next"')"
+[[ "$r" == "2" ]] && pass "self-clears-after-commit" "$r" || fail "self-clears-after-commit" "$r"
+
+# --- 7. --amend is not a subtask commit ------------------------------------
+run_sentinel "VERDICT: PASS"
+r="$(run_gate 'git commit --amend -m "x"')"
+[[ "$r" == "0" ]] && pass "ignores-amend" "$r" || fail "ignores-amend" "$r"
+
+# --- 7b. NEW untracked files are part of the validated diff (fixed bug) -----
+# diff_hash() used to be `git diff HEAD` alone, which does not see untracked
+# files: a subtask that ADDS a file was certified against an empty hash and the
+# gate allowed the commit. These four cases pin the fix.
+
+# (a) a verdict taken on a clean tree must NOT authorise a file added after it
+git -C "$REPO" add -A >/dev/null 2>&1 && git -C "$REPO" commit -qm checkpoint 2>/dev/null
+rm -f "$REPO/.git/workflow-validator-pass"
+run_sentinel "VERDICT: PASS"                      # hash of a CLEAN tree
+printf 'export const e = 5\n' >"$REPO/src/brand-new.js"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "denies-new-file-after-pass" "$r" \
+  || fail "denies-new-file-after-pass" "$r — untracked files are invisible again"
+
+# (b) once the validator has seen the new file, the commit is allowed
+run_sentinel "VERDICT: PASS"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "0" ]] && pass "allows-when-new-file-validated" "$r" \
+  || fail "allows-when-new-file-validated" "$r"
+
+# (c) editing it afterwards must invalidate that verdict
+printf 'export const e = 6\n' >"$REPO/src/brand-new.js"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "denies-edit-after-untracked-pass" "$r" \
+  || fail "denies-edit-after-untracked-pass" "$r"
+
+# (d) ignored files must NOT invalidate a verdict. Build output and caches churn
+#     on every run; a gate that re-arms on them is a gate people work around.
+printf 'dist/\n' >>"$REPO/.gitignore"
+run_sentinel "VERDICT: PASS"
+mkdir -p "$REPO/dist" && printf 'bundled\n' >"$REPO/dist/bundle.js"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "0" ]] && pass "ignores-gitignored-churn" "$r" \
+  || fail "ignores-gitignored-churn" "$r — build output invalidates verdicts"
+
+# --- 7c. git's global flags must not smuggle a commit past the gate ---------
+# `git -C <path> commit` and `git -c k=v commit` were not matched at all before.
+for cmd in 'git -C /tmp/repo commit -m x' 'git -c user.name=x commit -m y' \
+           'git -C /tmp -c x=y commit -m z' 'git --no-pager commit -m x'; do
+  rm -f "$REPO/.git/workflow-validator-pass"
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "2" ]] && pass "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r" \
+    || fail "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r — gate never inspected this"
+done
+
+# ...but a bare subcommand mentioning "commit" must still be ignored
+r="$(run_gate 'git log --grep commit')"
+[[ "$r" == "0" ]] && pass "ignores-log-commit-arg" "$r" || fail "ignores-log-commit-arg" "$r"
+
+# --- 8. empty command must not open or block anything ----------------------
+r="$(run_gate '')"
+[[ "$r" == "0" ]] && pass "ignores-empty-command" "$r" || fail "ignores-empty-command" "$r"
+
+# --- 9. KNOWN BOUNDARY, documented not accidental --------------------------
+# In a cwd that is not a git repo the gate fails OPEN: it exits 0 without
+# denying, because it cannot inspect a diff it cannot find. The omp extension
+# always runs it with the session's cwd, so this should not trigger in
+# practice — but it is the gate's one fail-open path and is asserted here so
+# nobody discovers it by accident.
+NONGIT="$(mktemp -d)"
+(cd "$NONGIT" && OMP_PROJECT_DIR="$NONGIT" bash "$GATE" 'git commit -m x' >/dev/null 2>&1); code=$?
+rmdir "$NONGIT" 2>/dev/null
+[[ "$code" == "0" ]] && pass "fails-open-outside-git" "exit 0 (known boundary)" \
+  || fail "fails-open-outside-git" "exit $code — behaviour changed, re-read the hook"
+
+# --- 10. the two hooks must agree on the hash, byte for byte ----------------
+# This is the failure that would be hardest to diagnose in the wild: the
+# sentinel records a hash the gate can never match, so EVERY commit is refused
+# with a message that names a hash mismatch and nothing about the cause. The
+# lib is shared precisely to prevent it; this asserts the sharing still holds.
+diff_hash_from_lib() { (cd "$REPO" && bash -c '
+  source "'"$HOOKS_DIR"'/lib/diff-hash.sh"; diff_hash'); }
+printf 'const z = 9\n' >>"$CODE"
+printf 'export const fresh = 1\n' >"$REPO/src/fresh.js"
+run_sentinel "VERDICT: PASS"
+RECORDED="$(tr -d '[:space:]' < "$REPO/.git/workflow-validator-pass" 2>/dev/null || true)"
+DIRECT="$(diff_hash_from_lib)"
+[[ -n "$RECORDED" && "$RECORDED" == "$DIRECT" ]] \
+  && pass "hooks-agree-on-hash" "${RECORDED:0:12}" \
+  || fail "hooks-agree-on-hash" "sentinel=${RECORDED:0:12} lib=${DIRECT:0:12} — commits will be refused forever"
+
+if [[ $FAILED -eq 0 ]]; then
+  printf 'PASS  commit-gate\n      the gate denies without a verdict and allows with one\n'
+  exit 0
+fi
+printf 'FAIL  commit-gate\n      the gate does not hold — do not trust gate 4\n'
+exit 1

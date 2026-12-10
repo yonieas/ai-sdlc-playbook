@@ -1,0 +1,256 @@
+---
+name: init-project
+description: First-time setup for a repo using this workflow — fill the profile, protect the integration branch, create labels, generate CI. Run once per repo. Idempotent.
+hide: true
+---
+
+# /skill:init-project
+
+Once per repo. Takes a bare directory to a repo the pipeline can run in.
+
+**Idempotent.** If `project-profile.md` exists, ask before overwriting. Running
+this twice must not damage anything.
+
+## Read first
+
+- `.omp/project-profile.md` — the template to fill
+- `scripts/verify/layers.conf` — the commands the profile indexes
+
+## Steps
+
+### 1. Fill the profile — line by line, out loud
+
+Walk the user through `.omp/project-profile.md` field by field and confirm each.
+The shipped values are a **house default** (pnpm + Next.js in `web/` + FastAPI
+in `api/` + Postgres). They are a starting point, not an assumption.
+
+Do not skip this and do not batch it into one "ok?". Every field you leave
+unconfirmed becomes a silent default, and a silent default is how a gate ends up
+checking nothing.
+
+Confirm explicitly, because the answer is not obvious and silence is wrong:
+
+- `commit_attribution` — `none` means no AI trailer on commits. The agent's own
+  default behaviour is the opposite, so this must be stated, not implied.
+- `integration_branch` — `main` is the house default.
+- `source_globs` and `test_globs` — **the revert check cannot run without
+  these**. Without `test_globs`, gate 4 cannot tell a test from a source file
+  and test integrity goes unverified.
+
+Rewrite the `## What this repo is` paragraph in `.omp/RULES.md` — the copy you
+start from describes the playbook, not this project. Every agent carries that
+file on every request, so a wrong paragraph is a context tax paid for the whole
+pipeline.
+
+### 2. Check what the workflow needs
+
+Check each item, then offer the install command — do not assume, and report what
+was already there.
+
+**omp skill commands.** The workflow's four skills are invoked as
+`/skill:plan`, `/skill:build`, `/skill:ship`, and `/skill:init-project`. Check:
+
+```bash
+omp config get skills.enableSkillCommands   # must print true
+```
+
+`.omp/config.yml` sets it for this project. If the user's global settings
+disable it and the project setting is not taking effect, say so before going
+further — without it, `/skill:` is not a command surface and the workflow has no
+entry point.
+
+**The interview engine — two user-level skills.**
+
+```bash
+omp skill list --json | jq -r '.skills[].name' | grep -xE 'grilling|domain-modeling'
+```
+
+Gate 1 runs `/skill:grilling` and `/skill:domain-modeling`. They are **not
+vendored** into this playbook: a copy would drift from the originals. If either
+is missing, report which one and stop; install it for omp before continuing. The
+workflow does not prescribe a registry package because these skills may come
+from a user-level skill set rather than skills.omp.sh.
+
+**The UI skills, project-scoped.**
+
+```bash
+omp skill list --json | jq -r '.skills[].name' | grep -xE 'create-design-md|emil-design-eng'
+```
+
+If missing:
+
+```bash
+npx skills add https://github.com/ibelick/ui-skills --skill create-design-md
+npx skills add https://github.com/emilkowalski/skills --skill emil-design-eng
+```
+
+`npx skills add` writes to the project's `.claude/skills/`. omp discovers that
+directory as a compatibility source (the `claude` provider, project roots only),
+so the skills load as-is. If you prefer the native layout, move the installed
+folders to `.omp/skills/` instead.
+
+`create-design-md` reconciles `DESIGN.md` against the built UI at gate 6 — it
+cannot run earlier, because both of its modes require evidence that does not
+exist yet. `emil-design-eng` is handed to the implementer for UI subtasks.
+
+**The browser tools.** The implementer uses omp's built-in browser tools to poke
+at a live flow. Nothing to install for that. L4 and L5 need **test runners**,
+which are a different job:
+
+```bash
+npx playwright --version            # L4: the project's Node test runner
+python3 -c 'import playwright'      # L5: ui_audit.py imports the Python package
+```
+
+If either is missing, install it as a project dev dependency. `scripts/verify/ui_audit.py`
+is Python, so `npx playwright` alone does not satisfy L5. In CI, L4 and L5 are
+wired but commented out — do not turn them on until the workflow starts the app
+and waits for it.
+
+**GitHub CLI.**
+
+```bash
+gh auth status
+command -v git python3 jq      # hooks, CI generator, and the checks above
+```
+
+Needed for the repo, branch protection, labels, and PRs.
+
+### 3. Fill `layers.conf`
+
+Every layer the repo can run gets a real command. Leave a layer empty only if
+the repo genuinely has none — an empty layer is skipped, and a skipped layer
+becomes a GAP that blocks merge.
+
+Verify the wrappers actually work before going further:
+
+```bash
+bash scripts/verify/run.sh --selftest
+bash scripts/verify/run.sh lint
+```
+
+`--selftest` failing means the runner is broken; fix it before trusting any
+layer result, because a broken gate looks exactly like a passing one.
+
+Then generate CI from the same `layers.conf`, so gate 6 runs the commands you
+just verified rather than a second copy of them:
+
+```bash
+python3 scripts/verify/generate-ci.py
+python3 scripts/verify/generate-ci.py --check
+```
+
+`--check` must print PASS. If it reports that `ci.yml` is out of date, you edited
+the generated file instead of the generator — regenerate and use the result.
+
+**If this project's stack is not pnpm + Node + Postgres**, the generated workflow
+will not run here: its scaffold (install step, `.nvmrc`, the Postgres service) is
+hardcoded in `generate-ci.py`. Edit that script, not `ci.yml` — the file is
+overwritten on every run. Say plainly what you changed, so the next person knows
+the workflow was adapted rather than generated.
+
+### 4. Create the repo and protect the branch
+
+**Ask permission before each of these.** They act outside the machine, and they
+are not reversible by `git reset`. Do not batch them into one confirmation.
+
+Read the branch name from the profile — do not assume `main`:
+
+```bash
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
+
+git rev-parse --git-dir >/dev/null 2>&1 || git init -b "$INTEGRATION_BRANCH"
+git rev-parse --verify HEAD >/dev/null 2>&1 || {
+  echo "No commit yet. Commit the adopted playbook from your terminal first (README step 1)."
+  exit 1
+}
+
+# The adoption commit may be on `main` while the profile says another branch.
+git show-ref --verify --quiet "refs/heads/$INTEGRATION_BRANCH" \
+  || git switch -c "$INTEGRATION_BRANCH"
+
+# An existing project already has a remote; do not create a second repo.
+if git remote get-url origin >/dev/null 2>&1; then
+  git push -u origin "$INTEGRATION_BRANCH"
+else
+  gh repo create <name> --private --source=. --remote=origin
+  git push -u origin "$INTEGRATION_BRANCH"
+fi
+```
+
+The push needs a commit. The adoption commit in README step 1 is that commit;
+the commit gate refuses an agent-run commit until a validator PASS exists, which
+is why it is made from the user's terminal.
+
+Write `.nvmrc` from `runtime` in the profile, because `generate-ci.py` points
+`setup-node` at it and a missing `.nvmrc` fails CI before any test runs:
+
+```bash
+# runtime: node22  ->  .nvmrc: 22
+```
+
+Then protect `$INTEGRATION_BRANCH` — this is the machine enforcement for gate 7,
+and it is the reason this step is automated rather than left to a checklist.
+`gh api` substitutes `{owner}` and `{repo}` (not `:owner`/`:repo`), and `-F`
+sends correct types:
+
+```bash
+gh api -X PUT "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection" \
+  -F "enforce_admins=true" \
+  -F "required_pull_request_reviews[required_approving_review_count]=0"
+```
+
+**Do not put a status check in that call yet.** The required context must match a
+check name GitHub has actually seen, and the exact string — job name, or
+`workflow / job` — cannot be confirmed from documentation. A wrong string does
+not fail loudly: it blocks every merge forever, or gets bypassed with admin and
+turns gate 7 into fiction. Both are worse than an empty list.
+
+Add the check once the first PR has run CI, when the real name is observable:
+
+```bash
+gh pr checks --json name --jq '.[].name'          # the real context string
+gh api -X PATCH "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection/required_status_checks" \
+  -F "strict=true" -f "contexts[]=<the name printed above>"
+```
+
+Confirm the protection took, rather than trusting the command:
+
+```bash
+gh api "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection" --jq '.enforce_admins, .required_pull_request_reviews'
+```
+
+If it did not apply — a free plan, a private repo on an org without the feature,
+a token missing scope — **say so plainly**. A silent failure here means the
+human merge gate is propped up by nothing but prose.
+
+### 5. Labels
+
+```bash
+for l in ready-for-agent in-progress blocked needs-triage; do
+  gh label create "$l" --force 2>/dev/null
+done
+```
+
+### 6. Seed `CONTEXT.md`
+
+Leave the template in place. Do not invent domain terms — an invented glossary
+is worse than an empty one, because it will be believed.
+
+## Report
+
+Print exactly:
+
+- profile fields confirmed, and any left at default
+- tooling: what was already installed, what you installed, what is still missing
+  — including `skills.enableSkillCommands`, `grilling`, `domain-modeling`,
+  `create-design-md`, `emil-design-eng`, Playwright (Node for L4, Python for
+  L5), and `gh`
+- `run.sh --selftest` result, with its exit code
+- branch protection: applied, or **why not** — and state explicitly that the
+  required status check is **deferred until the first PR**, with the command to
+  add it, if protection was not applied without it
+- CI: what `generate-ci.py --check` reported, and whether the scaffold was
+  adapted for a non-pnpm stack
+- the one command to run next: `/skill:plan`

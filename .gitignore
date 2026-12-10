@@ -1,0 +1,15 @@
+# Secrets. Real values live in .env; .env.example holds the placeholders.
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+
+# Node
+node_modules/
+dist/
+.next/
+coverage/
+*.log

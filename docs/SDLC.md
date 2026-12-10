@@ -1,0 +1,344 @@
+# SDLC — how work moves through this repo
+
+The process. Seven gates, three of them yours. Skills run it; this file explains
+*why* it is shaped this way, so the next person can change it on purpose instead
+of by accident.
+
+## The shape
+
+```
+ 1  Requirements      you     grill the idea → contract (AC + non-goals)
+ 2  Architecture      agent   contracts, conventions, subtask checklist
+ ★                             you review the plan
+ 3  Implement         agent   one subtask, fresh context, test-first     ┐
+ 4  Validate          agent   independent, read-only, real exit codes   │ loop
+    commit                        pass → commit · fail → back to 3       ┘
+ 5  Review            agent   four blind reviewers, in parallel
+ 6  CI                agent   same commands, clean machine
+ ★ 7  Merge           you    PR + GAP list → your decision
+```
+
+`/skill:plan` covers 1–2. `/skill:build` covers 3–4. `/skill:ship` covers 5–7. `/skill:init-project`
+runs once per repo.
+
+## omp layout
+
+Four directories carry the workflow:
+
+- `.omp/RULES.md` — the sticky rules. omp carries it on every request, in every
+  session *including every subagent*, so the invariants and pointers live here.
+  There is no `CLAUDE.md`: a second context file would either duplicate it or be
+  absent from the sessions that need it.
+- `.omp/agents/*.md` — task agent definitions. `/skill:build` and `/skill:ship`
+  dispatch them by name with the `task` tool; omp discovers them from
+  `.omp/agents/`.
+- `.omp/skills/*/SKILL.md` — the four workflow skills. `hide: true` keeps them
+  out of the model's skill catalog while leaving `/skill:<name>` reachable, which
+  is the omp equivalent of a user-invoked-only command.
+- `.omp/hooks/pre/workflow.ts` — the event bridge. It maps `session_start`,
+  `tool_call`, and `assistant_message` onto the shell scripts beside it, which
+  keep the logic and the tests.
+
+`.omp/project-profile.md` is the stack seam every skill reads.
+
+## The three human gates, and why exactly these
+
+**Gate 1 — requirements.** Not delegatable. This is where the contract is
+decided, and everything downstream is checked against it. An agent that
+interviews itself agrees with its own assumptions.
+
+**Gate 2 — the plan.** The last point where being wrong is cheap. Rejecting six
+lines of plan costs two minutes; rejecting five finished subtasks costs the
+feature. Both GitHub spec-kit and AWS Kiro gate here for the same reason.
+
+**Gate 7 — merge.** The only irreversible action in the pipeline. Enforced by
+branch protection, not by convention — see *Machine enforcement* below.
+
+Gates 3–6 are autonomous on purpose. They are mechanical, they are long, and
+pausing inside them buys very little: the work is uncommitted, reversible, and
+about to be reviewed twice more.
+
+## The contract
+
+`docs/Requirements.md` is the spine. Every criterion is one line:
+
+```
+AC-1: WHEN <condition> THE SYSTEM SHALL <observable behaviour>
+      verify: <command, URL, or UI flow>
+```
+
+EARS form, because the sentence is testable as written; and `verify:` because an
+agent handed a criterion with no way to exercise it will invent its own standard.
+
+**Non-goals are mandatory.** They are what stops gate 2 from quietly adding
+scope, and what the ponytail reviewer checks against.
+
+**Scope is decided at gate 1 and nowhere else.** Gate 2 may not add scope; if it
+finds the contract incomplete it goes back.
+
+**`AC-n` is the thread.** It appears on the subtask, in the validator's report,
+and in the spec review. The spec reviewer anchors to `Requirements.md`, not to
+the plan — so a plan that quietly drops a criterion is caught rather than
+blessed.
+
+## Conventions the reviewers cite
+
+`standards-reviewer` at gate 5 enforces these against a **written** source rather
+than its own taste — a finding without a cited rule is opinion, and that reviewer
+exists to be the non-opinionated one. So the rules live here.
+
+**Commit format.** `<type>(<scope>): <subject>` — imperative, lower-case, no
+trailing period, at most 72 characters. One commit per subtask; the subject
+carries `**T<n>**`, which is what `session-start.sh --check` matches a tick
+against. Attribution follows `commit_attribution` in the profile.
+
+**Branch naming.** `feat/<slug>`, where `<slug>` is the feature name on line 1 of
+`docs/PLAN.md`. `/skill:plan` creates it at the end of gate 2.
+
+Nothing is committed on the integration branch: branch protection refuses a
+direct push, and `session-start.sh --check` refuses to verify a plan while you
+are standing on it. The two mechanisms are separate on purpose — the first stops
+the push, the second stops the work earlier, where it is cheaper to fix.
+
+## Why the validator is separate, and read-only
+
+An agent that writes code and then grades it grades it generously. A validator
+subagent runs in its own context, sees only the diff and the criteria, and has
+tools `read`, `grep`, `glob`, `bash` — it **cannot edit what it judges**. That is not
+tidiness; it is what makes "independent" a fact rather than a claim.
+
+It is also the reason you can leave gates 3–6 alone.
+
+What it checks, cheapest first:
+
+| | Layer | Blocks |
+|---|---|---|
+| L0 | lint / format / typecheck | commit |
+| L1 | unit tests | commit |
+| L2 | integration, real database | commit |
+| L3 | build | commit |
+| L4 | e2e, real browser | commit |
+| L5 | rendered UI — contrast, overflow, console | commit |
+
+L4 runs the **test runner** (`playwright test`), not omp's browser tools. Two
+different jobs: the runner is headless, deterministic, and has a suite exit code
+— which is what a gate needs. The browser tools are what the *implementer* uses
+to poke at a live flow while working: element refs, snapshots, console,
+requests. Neither replaces the other.
+
+L5 overlaps the browser tools on purpose. It is kept because they do not compute
+contrast ratios or detect horizontal overflow — the two things a rendered page
+gets wrong that no other layer can see.
+
+Plus two checks tests cannot do for themselves:
+
+**Revert check.** New tests are re-run with the source change reverted. They must
+**fail**. A test that passes without the implementation asserts nothing, and it
+was the only evidence the subtask worked. This is a narrow, machine-checkable
+form of mutation testing, and it exists because agents do weaken tests. METR
+measured frontier models monkey-patching evaluators or otherwise scoring by
+subterfuge in **39 of 128 RE-Bench runs (30.4%)**, and found that telling them
+not to barely helped: an explicit "please do not reward hack" instruction moved
+o3 from 80% to 70% of runs on one task.
+<https://metr.org/blog/2025-06-05-recent-reward-hacking/>
+
+**Test inspection.** For *modified* tests — weakened assertions, new skips,
+widened mocks. The revert check cannot see these, because reverting source still
+fails a weak test.
+
+## Two verdicts, because there are two gates
+
+A layer that applies to the diff but does not exist in the repo, or a changed
+source file no test references, is a **GAP**.
+
+- **GAP does not block the commit.** The loop has to stay fast, and a module
+  cannot have tests before it exists.
+- **GAP blocks the merge.** It is written into the PR body, where gate 7 reads
+  it. A GAP that never reaches a human was never enforced.
+
+There is no coverage percentage. It was removed deliberately: a target forces
+tests for one-liners and constants to hit a number, and is gameable. "This
+changed source has no test" is not.
+
+## Machine enforcement — the part that is not prose
+
+Four things must hold when nobody is watching. Each is a mechanism, not a rule.
+
+**Progress.** The `session_start` handler runs `session-start.sh`, which prints
+how far the plan has got, names the next task, and warns when the tree is dirty
+— so a session that starts with no human present still knows where it is.
+`session-start.sh --check` is the integrity half: every ticked box must have a
+commit naming its `**T<n>**`, which is what stops "tick the box and move on"
+from looking like progress.
+
+**Commit gate.** The workflow extension's `assistant_message` handler, matched
+to the `validator` task agent, writes a token recording the hash of the
+validated diff. Its `tool_call` handler refuses the `bash` call that would run
+`git commit` unless the token matches the current diff. It uses
+`assistant_message`, not `agent_end`: agent-core invokes the event subscriber
+fire-and-forget, so an `agent_end` write can land after the task returns and the
+orchestrator is already committing. Consequences:
+
+- the validator cannot be skipped
+- a verdict cannot be reused after the code changes under it
+- it self-clears: once committed, the diff is empty, so the next subtask needs
+  its own verdict. No cleanup, no stale state.
+
+The shell gate denies with exit code 2; the extension turns any non-zero into
+`{ block: true }`. omp makes a `tool_call` handler's error or timeout a block
+too, so a hung gate is shut, not open. That is why the gate does no network or
+test work; it hashes a diff and exits.
+
+**Branch protection.** `main` refuses direct pushes and requires CI. This is
+what makes gate 7 real. `/skill:init-project` applies it and then **verifies it
+applied**, because a silent failure here leaves the human gate propped up by
+nothing.
+
+**Verification wrapper.** Every layer runs through `scripts/verify/run.sh`,
+never the raw tool. Raw output is written for a terminal: one measured case ran
+3,683 tests in 24s but cost 224s of agent time, with two "failures" that were
+misread output. The wrapper prints `PASS`/`FAIL`, one summary line, and the real
+exit code in five lines.
+
+A pass claim without a real exit code is cosplay. Here the wrapper prints it, so
+the rule enforces itself.
+
+## Context and memory
+
+The orchestrator **does not write code**. It spawns an implementer per subtask
+and receives short reports, so its context stays a scheduler's context.
+
+Why: output quality degrades as a context fills — a gradient, not a cliff. An
+orchestrator that also codes degrades exactly where mistakes cost most, at the
+last subtask. Subagents have their own windows; Anthropic's guidance for
+long-running agents is to spawn fresh contexts and pass back lightweight
+references, and the Ralph technique treats the main context as a scheduler and
+re-feeds the stack every loop.
+
+**There is no memory file, no journal, no state JSON.** State is derived from
+what is already on disk:
+
+| Question | Answered by |
+|---|---|
+| what is done | `git log` — one commit per subtask, naming `**T<n>**` and its `AC-n` |
+| what is next | the first unticked box in `docs/PLAN.md` |
+| what is open | the PR body's GAP list |
+| how to build/run | `.omp/project-profile.md` |
+| what the words mean | `CONTEXT.md` |
+| why we chose this | `docs/adr/` |
+
+The plan file is a checklist, ticked in the same commit as its subtask. It is
+plan *and* progress in one artefact, so they cannot disagree — and a session
+that dies mid-subtask is resumable, because the first unticked box is the
+position.
+
+**One plan, one path:** `docs/PLAN.md`. Not a per-feature filename — a session
+must never have to work out which plan file is current. Shipped plans move to
+`docs/plans/<feature>.md`, and `/skill:plan` archives rather than overwrites.
+
+Three mechanisms make the plan hard to lie about:
+
+| Mechanism | Catches |
+|---|---|
+| `session_start` handler | a session starting with no idea where it is; prints progress, next task, dirty tree |
+| commit subject carries `**T<n>**` | a tick with no corresponding commit |
+| `session-start.sh --check` | the same, on demand — `/skill:ship` runs it before pushing |
+
+**Where a lesson goes.** Next to the thing it is about: a build detail into the
+profile, a domain term into `CONTEXT.md`, a decision into an ADR, a trap into a
+comment in the code or test that explains it. A note in the same file as its
+subject cannot go stale on its own. This is why there is no `AGENT.md`.
+
+`docs/adr/` ships **empty on purpose**. It is where *this project* records why
+it chose X over Y; the playbook's own reasoning lives in this file, next to the
+mechanism it explains. Seeding it with invented decisions would be worse than
+leaving it bare — an ADR that describes a choice nobody made gets believed.
+
+`.omp/RULES.md` is kept under ~50 lines. omp carries it on every request, in
+every session *including every subagent*, so it is a context tax paid for the
+whole pipeline; detail belongs in the file it is about.
+
+## Documents
+
+| Document | Written | Nature |
+|---|---|---|
+| `docs/Requirements.md` | gate 1 | contract — the spine |
+| `docs/PRD.md`, `DESIGN.md`, `Architecture.md` | gate 1–2 | intent |
+| `openapi.yaml`, schema, migrations | gate 2, per subtask | **executable** contract |
+| `API.md`, `Database.md`, `User-Flow.md` | after merge, if wanted | rendered from the code |
+
+Intent documents are point-in-time and are *allowed* to drift; they answer
+*why*, not *what*, and Google's design-doc practice accepts exactly this. API,
+schema, and flow are contracts, and a contract that is not enforced gets
+violated — so they are executable, not prose.
+
+`DESIGN.md` is the one intent document with a **scheduled reconciliation**.
+Written at gate 1 in the schema `create-design-md` uses, then filled from real
+tokens at gate 6 by that skill. Writing the intent in the extractor's own schema
+up front is what lets the later pass be a fill-in rather than a rewrite — and
+the skill genuinely cannot run at gate 1, since both of its modes require
+evidence that does not exist yet.
+
+## Deliberate departures
+
+Two, both chosen, both reversible.
+
+**Fewer human gates than the industry.** GitHub spec-kit gates every transition
+and reviews each result before continuing; Kiro gates each phase. This workflow
+gates three times. Given that the 50%-reliable task horizon for coding agents is
+around an hour when that was measured, a gate 2→6 run is long enough that a
+wrong plan is expensive by the time it is noticed.
+
+That horizon is **a moving number, not a constant**: METR's March 2025 estimate
+put the best model then (Claude 3.7 Sonnet) at ~1 hour, with a doubling time of
+roughly 7 months, and the post itself now flags those figures as superseded.
+Treat it as "long enough that a wrong plan costs the feature", and re-read the
+current estimate rather than quoting this one
+(<https://metr.org/blog/2025-03-19-measuring-ai-ability-to-complete-long-tasks/>).
+
+If that bites, add a checkpoint at each subtask boundary in `/skill:build` — the plan
+checklist already carries the state needed for it.
+
+**The validator is an invention.** Independent review before acceptance is
+documented recommended practice, but a *blocking, machine-enforced* validation
+stage is not a pattern from the published toolkits. It is the part of this
+design with the least external evidence, which is why the gate it depends on has
+its own test.
+
+## Sources, and how far to trust them
+
+The two METR figures above are **checked** — links included, numbers as
+published. They are the load-bearing external evidence for the validator and for
+the gate spacing.
+
+These are **stated from memory and were not verified** when this file was
+written. They are directionally right as far as the author knows, but before
+anyone relies on one to justify a change, check it:
+
+- GitHub spec-kit and AWS Kiro gating every transition (the *Deliberate
+  departures* section depends on this)
+- Anthropic's guidance for long-running agents on spawning fresh contexts
+- the Ralph technique treating the main context as a scheduler
+- Google's design-doc practice accepting that intent documents drift
+
+An unverified citation is the same kind of claim as a pass without an exit code.
+It is listed here rather than deleted so the next person can either check it or
+stop leaning on it.
+
+## Known boundaries
+
+- The commit gate **fails open** outside a git repository: it cannot inspect a
+  diff it cannot find. Asserted in `test_gate.sh` so it stays known.
+- `run.sh` is a single point of failure — if it breaks, all six layers break.
+  `run.sh --selftest` is therefore the first step of CI, before anything it
+  gates.
+- L2 and L4 need infrastructure; L4 and L5 need a browser. In CI they are wired
+  but commented out rather than faked. A browser test that never opens a browser
+  is worse than no browser test.
+- The tests here cover the playbook's *mechanisms* (wrapper contract, commit
+  gate, CI generation). That omp invokes the extension on `session_start`,
+  `tool_call`, and `assistant_message` is harness behaviour these tests cannot reach —
+  verify it once, by making a real commit with no token and watching it be
+  refused.
+- The commit gate matches the `bash` tool. A `git commit` run through `eval` or
+  a custom tool is not inspected. The workflow's skills commit through `bash`.

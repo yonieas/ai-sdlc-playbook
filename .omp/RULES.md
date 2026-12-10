@@ -1,0 +1,56 @@
+# RULES
+
+Repo invariants and pointers. Keep this short — omp carries it on every request,
+in every session including every subagent. Detail belongs in the file it is
+about, not here.
+
+## What this repo is
+
+This is the **ai-sdlc-playbook** — a copy-in agentic SDLC workflow for omp.
+It is copied into a project repo, where `/skill:init-project` rewrites this
+paragraph for that project. In the playbook repo itself, it is the source.
+
+## Process
+
+Seven gates: requirements (you) → architecture (agent) → ★ your review →
+implement → validate → commit, looping per subtask → 4-agent review → CI →
+★ your merge. Full process: `docs/SDLC.md`.
+
+## Invariants
+
+- **Owner scoping.** Every query filters by the owning user. No exceptions.
+- **No secrets in commits.** Real values live in `.env` (gitignored);
+  `.env.example` holds placeholders.
+- **No PII in logs.**
+- **Uploads are untrusted input.**
+- **Destructive actions need explicit human confirmation** — force-push, branch
+  delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
+  merging, closing issues. A question is not an authorization.
+- **Never push to `main`.** Protected. Open a PR.
+
+## Pointers
+
+| Need | Read |
+|---|---|
+| **Where the work stands** | `docs/PLAN.md` — the first unticked box is the position |
+| Stack, commands, ports, globs | `.omp/project-profile.md` |
+| Domain vocabulary | `CONTEXT.md` |
+| Why a decision was made | `docs/adr/` |
+| The process itself | `docs/SDLC.md` |
+| What we're building | `docs/Requirements.md` |
+
+`docs/PLAN.md` is the contract for *progress*: one plan per repo, one fixed
+path. The `session_start` handler prints where you are, and
+`bash .omp/hooks/session-start.sh --check` verifies every ticked box has a
+commit naming it. Never tick a box for work that is not committed.
+
+## When you learn something
+
+Write it next to the thing it is about — not in a journal:
+
+- Build/run detail → `project-profile.md`
+- Domain term → `CONTEXT.md`
+- Why we chose X over Y → an ADR
+- A trap another agent would hit → a comment in the code or test that explains it
+
+A note in the same file as its subject cannot go stale on its own.
