@@ -252,8 +252,7 @@ Then you merge.
 
 docs/
   SDLC.md                the process, and why it is shaped this way
-  PLAN.md                the active plan — created by /skill:plan, ticked by /skill:build
-  plans/                 shipped plans, archived
+  plans/<slug>.md        one plan per feature branch — created by /skill:plan, ticked by /skill:build
   adr/                   decisions
 
 scripts/
@@ -290,3 +289,6 @@ request.
 - omp's extension dispatch is harness behaviour the shell tests cannot reach.
   Verify it once, by making a real commit with no sentinel and watching it be
   refused.
+- Worktree-parallel builds no longer collide on the plan path, but they still
+  share the spec documents and any source file two features touch. A
+  coordinator must serialize merges or resolve those conflicts.

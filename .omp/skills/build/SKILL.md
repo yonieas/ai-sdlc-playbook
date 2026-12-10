@@ -29,8 +29,9 @@ on disk.
 
 1. Read `.omp/project-profile.md`, `.omp/RULES.md`, `docs/Requirements.md`,
    `docs/Architecture.md`
-2. Read `docs/PLAN.md` — **the first unticked box is the position**. One plan
-   per repo, one fixed path: you never have to work out which file is current
+2. Read `docs/plans/<slug>.md` for the current `feat/<slug>` branch — **the
+   first unticked box is the position**. The path comes from the branch, so a
+   worktree cannot read another feature's plan; never guess a plan file
 3. `bash .omp/hooks/session-start.sh` — prints progress, the next task, and
    whether the tree is dirty. The `session_start` handler already ran it at
    session start, but re-run it if you have been working a while
@@ -38,7 +39,7 @@ on disk.
    `integration_branch` from the profile. Work committed there bypasses the PR
    and gate 7 entirely. If you are on it, stop and create the feature branch
    (`/skill:plan` step 7 does this) — do not commit and sort it out later. Also
-   compare against the `Branch:` line in `docs/PLAN.md`; if they disagree, say
+   compare against the `Branch:` line in `docs/plans/<slug>.md`; if they disagree, say
    so rather than switching, because a plan from a different branch is a
    different feature
 5. `git status` — is the tree dirty? A dirty tree means a previous session died
@@ -65,7 +66,7 @@ fix is to hand it everything:
 - **for a UI subtask, tell the implementer to load the `emil-design-eng` skill**
   — it carries the interaction and motion guidance, and it is worth far more
   while the component is being written than in review afterwards
-- `docs/PLAN.md` — this subtask and its blocking edges
+- `docs/plans/<slug>.md` — this subtask and its blocking edges
 - `.omp/RULES.md` — invariants
 - `CONTEXT.md` — domain vocabulary
 - the contract files this subtask implements (`openapi.yaml`, schema)
@@ -117,7 +118,7 @@ token is on disk before the orchestrator can commit.
 ### 3. Act on the verdict
 
 **`VERDICT: PASS`**
-- Tick the subtask's box in `docs/PLAN.md`
+- Tick the subtask's box in `docs/plans/<slug>.md`
 - Commit — **include `**T<n>**` in the subject** (e.g.
   `feat(checkout): **T2** checkout form`). The id is what ties the commit to the
   plan, and `bash .omp/hooks/session-start.sh --check` verifies every ticked box

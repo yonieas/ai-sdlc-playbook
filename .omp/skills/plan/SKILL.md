@@ -124,18 +124,28 @@ Each subtask declares:
   codebase the better
 - **layers** — which verification layers apply
 
-### 6. Write the checklist — `docs/PLAN.md`
+### 6. Write the checklist — `docs/plans/<slug>.md`
 
-**Always this exact path.** Not `plan-<feature>.md`: one repo has one active
-plan, so no session ever has to guess which file it is looking at.
+**One plan per feature branch, path derived from the branch.** Branch
+`feat/<slug>` reads `docs/plans/<slug>.md`; the `session_start` handler derives
+it, so no session ever guesses which file is current. Two worktrees on two
+features add two different files, so parallel builds do not fight over one
+`PLAN.md`.
 
-**If `docs/PLAN.md` already exists**, read it first:
+`<slug>` is the feature name lowercased with spaces replaced by hyphens. Decide
+it now; step 7 creates the branch that selects this exact path.
 
-- fully ticked → its feature shipped. Archive it to `docs/plans/<feature>.md`
-  (moving the file, plus any `## Notes`) before writing the new one. Never
-  overwrite it — it is the only record of what that feature's subtasks were
-- partly ticked → a feature is in flight. Do not start a second plan. Tell the
-  user, and offer to finish it (`/skill:build`) or archive it as abandoned
+**If `docs/plans/<slug>.md` already exists**, read it first:
+
+- fully ticked → its feature shipped. Do not overwrite it — it is the record.
+  Tell the user to choose a new feature slug and start a new plan
+- partly ticked → a feature is in flight. Do not start a second plan for the
+  same slug. Tell the user, and offer to finish it (`/skill:build`) or abandon
+  it explicitly
+
+If `docs/PLAN.md` exists from an older copy of this playbook, move it to
+`docs/plans/<slug>.md` for the current branch and remove the old path. The
+fixed path is no longer read.
 
 Use this shape exactly. The workflow's `session_start` handler parses it —
 counts `- [x]` against `- [ ]`, names the next task, and warns about a dirty
@@ -145,7 +155,7 @@ tree — so a creative format means a session starts blind.
 # <feature>
 
 Contract: docs/Requirements.md
-Branch: <branch>
+Branch: feat/<slug>
 
 - [ ] **T1** <slice> — AC-1, AC-2 · blocked by: — · layers: lint, unit, integration
 - [ ] **T2** <slice> — AC-3 · blocked by: T1 · layers: lint, unit, e2e
@@ -168,16 +178,15 @@ Rules the parser depends on:
 ### 7. Create the feature branch
 
 Nothing is committed on the integration branch, so the branch has to exist before
-`/skill:build` starts. Create it here — this is the one moment in the pipeline
-where the tree is guaranteed clean and `git switch` cannot overwrite uncommitted
-work.
+`/skill:build` starts. Create it here — the plan file is the only uncommitted
+change, and `git switch -c` carries it onto the new branch unchanged.
 
 ```bash
 git switch -c "feat/<slug>"
 ```
 
-`<slug>` is the feature name from line 1 of `docs/PLAN.md`, lowercased with
-spaces replaced by hyphens. **Idempotent:** if you are already on the feature
+The branch and the plan path must agree: `feat/<slug>` selects
+`docs/plans/<slug>.md`. **Idempotent:** if you are already on the feature
 branch, do nothing. If you are on a *different* feature branch, stop and ask —
 that is a resumed session, not a new plan.
 
