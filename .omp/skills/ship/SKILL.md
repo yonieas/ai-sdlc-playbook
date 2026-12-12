@@ -71,9 +71,11 @@ reconcile `docs/DESIGN.md` against the built UI before the PR. Gate 1 wrote
 intent; this pass fills it from real tokens. If the skill is not installed,
 record that as a GAP rather than inventing tokens.
 
-CI runs the same commands as `layers.conf`, on a clean machine. That is the
-whole point: your machine has warm caches, running containers, and a `.env`, any
-of which can hide a failure.
+CI runs the lint, unit, integration, and build layers from `layers.conf`, on a
+clean machine. That is the whole point: your machine has warm caches, running
+containers, and a `.env`, any of which can hide a failure. The e2e and ui layers
+stay local until CI starts the app — they are commented out in the generated
+workflow, so a green CI does not cover them.
 
 CI is triggered by `pull_request`, not by a feature-branch push, so there is no
 run to watch until a PR exists. Open it as a **draft** — a draft is not for
@@ -92,6 +94,25 @@ gh pr checks --watch
 
 If `gh pr checks` reports no checks yet, wait a few seconds and run it again:
 the run is created just after the PR.
+
+**Install the required status check now, while its name is observable.** A
+required context must match a check GitHub has actually seen; a guessed string
+blocks every merge forever, which is why `/skill:init-project` leaves the
+required-checks list empty. Once CI has run on this PR:
+
+```bash
+gh pr checks --json name --jq '.[].name'          # the real context string
+gh api "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection/required_status_checks" --jq '.contexts'
+```
+
+If `.contexts` is empty, add the name (skip if it already contains it):
+
+```bash
+gh api -X PATCH "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection/required_status_checks" \
+  -F "strict=true" -f "contexts[]=<the name printed above>"
+```
+
+After this, branch protection requires the check, not only the gate-7 chain.
 
 Do not mark the PR ready while CI is red or still running. Waiting is the gate;
 marking ready early is the same as not having one.
@@ -159,10 +180,22 @@ Then check the definition of ready and merge:
 PR="$(cat /tmp/pr-number)"
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
-bash .omp/hooks/session-start.sh --check
-gh pr checks "$PR" --watch --fail-fast
-gh pr merge "$PR" --squash --delete-branch
+bash .omp/hooks/session-start.sh --check \
+  && gh pr checks "$PR" --watch \
+  && gh pr view "$PR" --json statusCheckRollup \
+       --jq '(.statusCheckRollup | length) > 0 and ([.statusCheckRollup[] | (.conclusion // .state)] | map(select(. != "SUCCESS" and . != "SKIPPED" and . != "NEUTRAL")) | length == 0)' \
+       | grep -qx true \
+  && gh pr merge "$PR" --squash --delete-branch
 ```
+
+A non-zero from either guard must stop the merge. Branch protection may not yet
+require the CI check (it is installed at the first PR, in gate 6), so this chain
+is the gate — do not split it back into separate commands.
+
+Plain `--watch`, no `--fail-fast`: that flag does not exist in gh 2.23, and a
+usage error here is a non-zero that blocks every merge. The rollup guard is
+explicit rather than trusting the exit code: an empty rollup (no checks yet)
+must not read as green, and one non-success conclusion must refuse the merge.
 
 If `gh pr merge` is refused, that is branch protection working — **stop and
 report**. No `--admin`, no direct push to the integration branch, no merge with

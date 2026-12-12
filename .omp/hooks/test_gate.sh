@@ -97,10 +97,17 @@ printf 'const d = 4\n' >>"$CODE"
 r="$(run_gate 'git commit -m "feat: next"')"
 [[ "$r" == "2" ]] && pass "self-clears-after-commit" "$r" || fail "self-clears-after-commit" "$r"
 
-# --- 7. --amend is not a subtask commit ------------------------------------
+# --- 7. --amend is gated like any commit (fixed bypass) --------------------
+# The gate used to exempt any command containing `--amend`. An amend that adds
+# nothing re-hashes the same diff and passes; one carrying unvalidated content
+# must not — the exemption waved both through.
+r="$(run_gate 'git commit --amend -m "x"')"
+[[ "$r" == "2" ]] && pass "denies-amend-without-verdict" "$r" \
+  || fail "denies-amend-without-verdict" "$r"
 run_sentinel "VERDICT: PASS"
 r="$(run_gate 'git commit --amend -m "x"')"
-[[ "$r" == "0" ]] && pass "ignores-amend" "$r" || fail "ignores-amend" "$r"
+[[ "$r" == "0" ]] && pass "allows-amend-after-pass" "$r" \
+  || fail "allows-amend-after-pass" "$r"
 
 # --- 7b. NEW untracked files are part of the validated diff (fixed bug) -----
 # diff_hash() used to be `git diff HEAD` alone, which does not see untracked
@@ -182,6 +189,92 @@ DIRECT="$(diff_hash_from_lib)"
 [[ -n "$RECORDED" && "$RECORDED" == "$DIRECT" ]] \
   && pass "hooks-agree-on-hash" "${RECORDED:0:12}" \
   || fail "hooks-agree-on-hash" "sentinel=${RECORDED:0:12} lib=${DIRECT:0:12} — commits will be refused forever"
+
+# --- 11. reproduced bypasses: message text, env prefixes, verdict shape ----
+# (a) a MESSAGE that merely mentions --amend is a commit like any other
+rm -f "$REPO/.git/workflow-validator-pass"
+r="$(run_gate 'git commit -m "fix --amend handling"')"
+[[ "$r" == "2" ]] && pass "gates-message-mentioning-amend" "$r" \
+  || fail "gates-message-mentioning-amend" "$r"
+run_sentinel "VERDICT: PASS"
+r="$(run_gate 'git commit -m "fix --amend handling"')"
+[[ "$r" == "0" ]] && pass "allows-message-mentioning-amend" "$r" \
+  || fail "allows-message-mentioning-amend" "$r"
+
+# (b) an env assignment in front of the command must not hide it
+rm -f "$REPO/.git/workflow-validator-pass"
+r="$(run_gate 'CI=1 git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "gates-env-prefixed-commit" "$r" \
+  || fail "gates-env-prefixed-commit" "$r"
+run_sentinel "VERDICT: PASS"
+r="$(run_gate 'CI=1 git commit -m "feat: thing"')"
+[[ "$r" == "0" ]] && pass "allows-env-prefixed-after-pass" "$r" \
+  || fail "allows-env-prefixed-after-pass" "$r"
+
+# (c) the sentinel records only an exact first-line verdict
+rm -f "$REPO/.git/workflow-validator-pass"
+run_sentinel $'VERDICT: FAIL\nVERDICT: PASS'
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "ignores-pass-after-fail" "$r" \
+  || fail "ignores-pass-after-fail" "$r"
+
+run_sentinel "VERDICT: PASSING"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "rejects-prefix-verdict" "$r" \
+  || fail "rejects-prefix-verdict" "$r"
+
+run_sentinel $'findings\nVERDICT: PASS'
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "2" ]] && pass "rejects-later-verdict" "$r" \
+  || fail "rejects-later-verdict" "$r"
+
+run_sentinel "VERDICT: PASS"
+r="$(run_gate 'git commit -m "feat: thing"')"
+[[ "$r" == "0" ]] && pass "accepts-first-line-verdict" "$r" \
+  || fail "accepts-first-line-verdict" "$r"
+
+# --- 12. quotes around the COMMAND WORD must not hide a commit --------------
+# Stripping whole quoted segments turned `git "commit" -m x` into `git ` and
+# waved it through. Quote characters are now deleted instead, so the word is
+# whole again; shell separators inside quotes are still blanked.
+rm -f "$REPO/.git/workflow-validator-pass"
+r="$(run_gate 'git "commit" -m x')"
+[[ "$r" == "2" ]] && pass "gates-quoted-command-word" "$r" \
+  || fail "gates-quoted-command-word" "$r — quotes hide the commit again"
+
+r="$(run_gate "git 'co''mmit' -m x")"
+[[ "$r" == "2" ]] && pass "gates-split-quoted-command-word" "$r" \
+  || fail "gates-split-quoted-command-word" "$r — quotes hide the commit again"
+
+# ...while a separator INSIDE a quoted message is still not a command boundary
+r="$(run_gate 'echo "; git commit"')"
+[[ "$r" == "0" ]] && pass "ignores-quoted-separator" "$r" \
+  || fail "ignores-quoted-separator" "$r — quoted message read as a command"
+
+run_sentinel "VERDICT: PASS"
+r="$(run_gate 'git "commit" -m x')"
+[[ "$r" == "0" ]] && pass "allows-quoted-command-word-after-pass" "$r" \
+  || fail "allows-quoted-command-word-after-pass" "$r"
+
+# --- 13. prefixes in front of the command word must not hide a commit ------
+# `!`, a reserved word after a separator (`then`), and `env` with its own
+# options were all missed by the old normalisation, which only stripped bare
+# wrappers and assignments at a command position.
+for cmd in '! git commit -m x' 'if true; then git commit -m x; fi' \
+           'env -u HOME git commit -m x'; do
+  rm -f "$REPO/.git/workflow-validator-pass"
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "2" ]] && pass "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r" \
+    || fail "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r — prefix hid the commit"
+done
+
+run_sentinel "VERDICT: PASS"
+for cmd in '! git commit -m x' 'if true; then git commit -m x; fi' \
+           'env -u HOME git commit -m x'; do
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "0" ]] && pass "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r" \
+    || fail "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r"
+done
 
 if [[ $FAILED -eq 0 ]]; then
   printf 'PASS  commit-gate\n      the gate denies without a verdict and allows with one\n'
