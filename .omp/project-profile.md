@@ -23,9 +23,9 @@ Postgres are hardcoded in `scripts/verify/generate-ci.py`. If this project uses 
 different stack, change that script — the generated `.github/workflows/ci.yml` is
 overwritten every time, so editing it is wasted work.
 
-Fill this in with `/skill:init-project`. Keep it **filled**: an empty field makes
-the layer it feeds get skipped, and a skipped layer becomes a GAP that blocks
-merge.
+Fill this in with `/skill:init-project`. Keep it **filled**: an empty command
+makes `run.sh` fail as an unknown layer, and a layer with no command becomes a
+GAP that blocks merge.
 
 ---
 

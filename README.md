@@ -242,10 +242,11 @@ Four fields matter more than the rest:
 | `deploy_command` | `none` = CI only. Anything else runs after every merge. |
 
 Then it fills `scripts/verify/layers.conf` from your stack. **Every layer needs a
-real command** — a layer left empty is skipped, and a skipped layer becomes a
-GAP that blocks the merge. It also asks you to run one commit yourself for the
-profile, layers, CI, and `.nvmrc`. The commit gate refuses agent commits until a
-validator PASS exists, so that commit must come from your terminal.
+real command** — `run.sh` fails an empty layer as an unknown layer, and a layer
+with no command becomes a GAP that blocks the merge. It also asks you to run one
+commit yourself for the profile, layers, CI, and `.nvmrc`. The commit gate
+refuses agent commits until a validator PASS exists, so that commit must come
+from your terminal.
 
 It then asks permission — one action at a time — to create or reuse the GitHub
 repo and protect the integration branch. Approve each. **Read what it reports

@@ -268,7 +268,7 @@ what is already on disk:
 |---|---|
 | what is done | `git log` — one commit per subtask, naming `**T<n>**` and its `AC-n` |
 | what is next | the first box neither ticked nor deferred in `docs/plans/<slug>.md` |
-| what is open | the PR body's GAP list |
+| what is open | the plan's `## Notes` `GAPs:` block — the PR body carries a copy |
 | how to build/run | `.omp/project-profile.md` |
 | what the words mean | `CONTEXT.md` |
 | why we chose this | `docs/adr/` |

@@ -127,7 +127,8 @@ token is on disk before the orchestrator can commit.
 - Tick the subtask's box in `docs/plans/<slug>.md`
 - Append the validator's GAPs to the plan's `## Notes` under a `GAPs:` line in
   the same commit — a GAP that lives only in a validator report is lost when
-  the session dies
+  the session dies. Each GAP is a plain `- ` line, never a checkbox:
+  `session-start.sh` counts top-level boxes as subtasks
 - Commit — **include `**T<n>**` in the subject** (e.g.
   `feat(checkout): **T2** checkout form`). The id is what ties the commit to the
   plan, and `bash .omp/hooks/session-start.sh --check` verifies every ticked box

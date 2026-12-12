@@ -122,9 +122,9 @@ Needed for the repo, branch protection, labels, and PRs.
 
 ### 3. Fill `layers.conf`
 
-Every layer the repo can run gets a real command. Leave a layer empty only if
-the repo genuinely has none — an empty layer is skipped, and a skipped layer
-becomes a GAP that blocks merge.
+Every layer the repo can run gets a real command. Leave a layer without a
+command only if the repo genuinely has none — `run.sh` fails an empty layer as
+an unknown layer, and a missing layer becomes a GAP that blocks merge.
 
 Verify the wrappers actually work before going further:
 

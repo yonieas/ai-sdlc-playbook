@@ -190,7 +190,8 @@ INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
 
 # gh 2.23's `pr edit` can fail on a projectCards GraphQL error; REST PATCH works.
 gh pr edit "$PR" --body-file /tmp/pr-body.md \
-  || gh api -X PATCH "repos/{owner}/{repo}/pulls/$PR" -F "body=@/tmp/pr-body.md"
+  || gh api -X PATCH "repos/{owner}/{repo}/pulls/$PR" -F "body=@/tmp/pr-body.md" \
+  || { echo "PR body not set — refusing to merge"; exit 1; }
 gh pr view "$PR" --json isDraft --jq '.isDraft' | grep -q true && gh pr ready "$PR"
 
 bash .omp/hooks/session-start.sh --check \

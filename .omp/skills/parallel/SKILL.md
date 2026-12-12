@@ -109,8 +109,11 @@ PR="$(gh pr view "$PR_BRANCH" --json number --jq .number)"
 ```
 
 Take the number from the worker report instead if it is there. Never read
-`/tmp/pr-number`, which is machine-global. Run `session-start.sh --check` inside
-that feature's worktree, because it verifies the plan of the current branch.
+`/tmp/pr-number`, which is machine-global. Run ship's gate 7 §2 inside that
+feature's worktree with `PR_BRANCH="feat/<slug>"`: `session-start.sh --check`
+refuses on the integration branch, so the coordinator's own tree cannot pass it.
+Run §3 (deploy) from the primary checkout after switching it to the integration
+branch — a linked worktree cannot switch to a branch the primary tree holds.
 
 After each merge, bring the next PR's branch up to date by merging the
 integration branch into it — `git fetch origin && git merge origin/<integration>

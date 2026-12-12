@@ -44,7 +44,8 @@ def layers_in_conf(text: str) -> list[str]:
 
     Excludes the _FAILGREP / _SUMMARY sub-keys, which are modifiers on a layer
     rather than layers of their own. An empty command is not a layer: run.sh
-    skips it, so it must take the loud "not defined" path here too.
+    treats it as an unknown layer, so it must take the loud "not defined" path
+    here too.
     """
     found = []
     for m in re.finditer(r"^LAYER_([A-Z0-9_]+)=(.*)$", text, re.M):
@@ -80,8 +81,8 @@ def build_workflow(declared: list[str], branch: str) -> str:
     steps = []
     for layer in CI_LAYERS:
         if layer not in declared:
-            # An empty layer is skipped in the workflow too, and says so loudly
-            # rather than silently passing.
+            # A layer with no command is left out of the workflow, and says so
+            # loudly rather than silently passing.
             steps.append(
                 f"      # LAYER_{layer.upper()} is not defined in layers.conf — "
                 f"this gate is not running in CI.\n"
