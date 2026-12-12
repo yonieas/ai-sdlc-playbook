@@ -12,9 +12,11 @@ paragraph for that project. In the playbook repo itself, it is the source.
 
 ## Process
 
-Seven gates: requirements (you) → architecture (agent) → ★ your review →
-implement → validate → commit, looping per subtask → 4-agent review → CI →
-★ your merge. Full process: `docs/SDLC.md`.
+Seven gates, one of them human: requirements (grilling) → architecture + GitHub
+issues → implement → validate → commit, looping per subtask → 4-agent review →
+CI → merge → deploy or CI only. The human answers at grilling, and stops only
+when the contract is ambiguous, a subtask fails three times, or a merge
+condition cannot be met. Full process: `docs/SDLC.md`.
 
 ## Invariants
 
@@ -25,7 +27,10 @@ implement → validate → commit, looping per subtask → 4-agent review → CI
 - **Uploads are untrusted input.**
 - **Destructive actions need explicit human confirmation** — force-push, branch
   delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
-  merging, closing issues. A question is not an authorization.
+  merging, closing issues. A question is not an authorization. **Exception:**
+  `/skill:ship` may merge its own PR, delete its feature branch, and close the
+  issues its PR body names, once the definition of ready in
+  `project-profile.md` holds. Nothing else is pre-authorized.
 - **Never push to `main`.** Protected. Open a PR.
 
 ## Pointers

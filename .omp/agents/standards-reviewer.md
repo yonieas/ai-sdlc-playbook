@@ -42,7 +42,9 @@ than against your taste. A convention you personally dislike is not a finding.
    term, report it — divergent vocabulary is how a domain model rots.
 6. **Check for destructive operations** in the diff: `DROP`, `DELETE`,
    `TRUNCATE`, force-push, branch deletion, `rm -rf`. Each needs explicit human
-   confirmation and must not be self-authorized.
+   confirmation and must not be self-authorized. `/skill:ship` merging its own
+   PR and closing the issues that PR names is the one pre-authorized exception
+   (`.omp/RULES.md`).
 
 ## Output
 

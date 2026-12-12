@@ -1,8 +1,8 @@
 # Project settings for this workflow.
 #
-# The four workflow skills are invoked as `/skill:plan`, `/skill:build`,
-# `/skill:ship`, and `/skill:init-project`. That requires skill commands to be
-# enabled; omp enables them by default, and this line keeps the workflow working
-# when a user-level setting turns them off.
+# The five workflow skills are invoked as `/skill:feature`, `/skill:plan`,
+# `/skill:build`, `/skill:ship`, and `/skill:init-project`. That requires skill
+# commands to be enabled; omp enables them by default, and this line keeps the
+# workflow working when a user-level setting turns them off.
 skills:
   enableSkillCommands: true

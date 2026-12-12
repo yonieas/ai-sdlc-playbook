@@ -1,13 +1,16 @@
 # ai-sdlc-playbook
 
 An agentic software-development workflow for **Oh My Pi** (omp): seven gates,
-three of them yours, and the machinery that holds the other four while you are
-away.
+one of them yours, and the machinery that carries the other six from the
+interview to a merged, deployed change.
 
 This repo is the **source** of that workflow. It is not a project you run the
 pipeline in. To use it, copy it into the project repo you want the pipeline to
 run in; the files land at that project's root. Process and rationale:
 **`docs/SDLC.md`** — read that first.
+
+One human step per feature: the interview. After that the agent plans, files
+GitHub issues, builds, reviews, merges, and deploys — or reports CI-only.
 
 ---
 
@@ -40,6 +43,10 @@ rsync -an --ignore-existing --exclude .git /path/to/ai-sdlc-playbook/ /path/to/y
 
 Then merge by hand what the playbook would have added: `.env` into the target's
 `.gitignore`, and the workflow into an existing `.github/workflows/`.
+**`/skill:init-project` regenerates `.github/workflows/ci.yml` and overwrites
+it** — `--ignore-existing` does not protect it, because the generator writes it
+later. If the project already has a `ci.yml`, rename it or merge its steps into
+`scripts/verify/generate-ci.py` before running that skill.
 
 **Drive the copy from the directory, not from a hand-maintained file list, and
 never copy `.git`.** The exclude keeps the target project's history. An explicit
@@ -74,6 +81,115 @@ mechanism: `--ignore-existing` means new playbook files will not replace your
 project's, and forced copies would overwrite `.omp/project-profile.md`,
 `CONTEXT.md`, and `.omp/RULES.md`, which by then hold your project's values. To
 adopt a later playbook change, copy that file and merge it by hand.
+
+### Updating a repo that has already adopted it
+
+Run this from the target repo root. The update is a copy of the playbook-owned
+files plus a hand merge of the project-owned ones.
+
+**1. Branch from the integration branch, not `main`.**
+
+```bash
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
+git switch "$INTEGRATION_BRANCH" && git pull
+git switch -c chore/adopt-feature-flow
+```
+
+**2. Diff anything that may have been localized, then copy.**
+
+```bash
+PLAYBOOK=/path/to/ai-sdlc-playbook
+diff -ru .omp/skills "$PLAYBOOK/.omp/skills"
+diff -u .omp/agents/validator.md "$PLAYBOOK/.omp/agents/validator.md"
+diff -u .omp/agents/standards-reviewer.md "$PLAYBOOK/.omp/agents/standards-reviewer.md"
+diff -u docs/SDLC.md "$PLAYBOOK/docs/SDLC.md"
+
+rsync -an "$PLAYBOOK/.omp/skills/" .omp/skills/        # preview
+rsync -a  "$PLAYBOOK/.omp/skills/" .omp/skills/
+rsync -a  "$PLAYBOOK/.omp/agents/validator.md" \
+          "$PLAYBOOK/.omp/agents/standards-reviewer.md" .omp/agents/
+rsync -a  "$PLAYBOOK/docs/SDLC.md" docs/SDLC.md        # only if not localized
+```
+
+**3. Merge the project-owned files by hand.** Never copy `.omp/RULES.md`,
+`.omp/project-profile.md`, `CONTEXT.md`, or `README.md`: they hold this
+project's words.
+
+Replace the `## Process` section in `.omp/RULES.md` with:
+
+```markdown
+## Process
+
+Seven gates, one of them human: requirements (grilling) → architecture + GitHub
+issues → implement → validate → commit, looping per subtask → 4-agent review →
+CI → merge → deploy or CI only. The human answers at grilling, and stops only
+when the contract is ambiguous, a subtask fails three times, or a merge
+condition cannot be met. Full process: `docs/SDLC.md`.
+```
+
+Replace the destructive-actions bullet in `.omp/RULES.md` with:
+
+```markdown
+- **Destructive actions need explicit human confirmation** — force-push, branch
+  delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
+  merging, closing issues. A question is not an authorization. **Exception:**
+  `/skill:ship` may merge its own PR, delete its feature branch, and close the
+  issues its PR body names, once the definition of ready in
+  `project-profile.md` holds. Nothing else is pre-authorized.
+```
+
+Add a Deploy section to `.omp/project-profile.md` under *Commands*:
+
+````markdown
+## Deploy
+
+```yaml
+# Run after a merge, from the repo root. `none` = CI only, no deploy step.
+deploy_command: none
+```
+````
+
+Replace the readiness checklist in `.omp/project-profile.md` with:
+
+```markdown
+- [ ] Every relevant layer passed, with a real exit code printed by `run.sh`
+- [ ] Every GAP fixed, or filed as a linked `follow-up` issue — none waived
+- [ ] CI green
+- [ ] `SPEC`, `STANDARDS`, `SECURITY` PASS; ponytail findings acted on or recorded
+- [ ] `A1` spec review: every `AC-n` in `Requirements.md` is implemented
+- [ ] Plan checklist has no unticked box
+
+## After merge
+
+- [ ] `deploy_command` exited 0, or is `none` (CI only)
+```
+
+**4. Commit from your own terminal.** The commit gate refuses agent commits
+without a validator verdict, and this update has no subtask:
+
+```bash
+git add .omp docs/SDLC.md
+git commit -m "chore(workflow): adopt autonomous feature flow"
+```
+
+**5. Open the PR against the integration branch.**
+
+```bash
+git push -u origin chore/adopt-feature-flow
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
+```
+
+**6. Verify after the merge.**
+
+```bash
+bash scripts/test.sh
+ls .omp/skills/feature/SKILL.md
+```
+
+Then start `omp` from the repo root (cwd-only discovery) and run
+`/skill:grilling`, `/skill:domain-modeling`, then `/skill:feature`.
 
 ### 3. Check the prerequisites
 
@@ -113,16 +229,19 @@ Three fields matter more than the rest:
 | `test_globs` | gate 4's revert check cannot tell a test from a source file without it, and silently stops verifying test integrity |
 | `commit_attribution` | `none` = no AI trailer. The agent's own default is the opposite, so silence here produces the wrong commit |
 | `integration_branch` | `main` is the default; PRs target this |
+| `deploy_command` | `none` = CI only. Anything else runs after every merge. |
 
 Then it fills `scripts/verify/layers.conf` from your stack. **Every layer needs a
 real command** — a layer left empty is skipped, and a skipped layer becomes a
-GAP that blocks your merge.
+GAP that blocks the merge. It also asks you to run one commit yourself for the
+profile, layers, CI, and `.nvmrc`. The commit gate refuses agent commits until a
+validator PASS exists, so that commit must come from your terminal.
 
 It then asks permission — one action at a time — to create or reuse the GitHub
 repo and protect the integration branch. Approve each. **Read what it reports
 about branch protection.** If protection did not apply (plan limitation, missing
-token scope), say so and fix it: it is the only machine enforcement behind
-gate 7.
+token scope), say so and fix it: it is the only machine enforcement behind the
+autonomous merge.
 
 ### 5. Verify the commit gate actually fires
 
@@ -173,48 +292,45 @@ point, not an overhead. It ends with the domain terms pinned down and recorded.
 `grilling` asks the questions; `domain-modeling` keeps `CONTEXT.md` honest. If
 either is missing, `/skill:init-project` will say so before you start.
 
-### 2. `/skill:plan` — gates 1 and 2
+### 2. `/skill:feature` — everything after the interview
 
-Writes `docs/Requirements.md`: every criterion as
-`AC-n: WHEN … THE SYSTEM SHALL …` with a `verify:` line, plus the **non-goals**
-that fence the scope. Then it designs: architecture conventions, the API and
-data contracts, and a checklist of subtasks, each declaring its `AC-n`s, its
-blocking edges, and the layers it must pass.
+```
+/skill:feature
+```
 
-**Then it stops and asks you to review the plan.** This is the last cheap
-moment. Read the subtask list and the non-goals. Add, cut, reorder — say so
-now.
+It runs the three gate skills in order: **plan** (contract, ambiguity gate,
+GitHub issues, checklist), **build** (implement, validate, commit — per
+subtask), and **ship** (four reviews, CI, merge, deploy or CI only).
 
-### 3. `/skill:build` — gates 3 and 4, autonomous
+- **The ambiguity gate is the last human input.** If the contract hides an
+  unmade decision, it stops with numbered questions. Answer them; it continues.
+- **It files one feature issue and one issue per subtask**, idempotently. A
+  resumed plan reuses them.
+- **It merges its own PR** when the definition of ready in
+  `.omp/project-profile.md` holds: reviews PASS, CI green, no unticked box, every
+  GAP fixed or filed as a `follow-up` issue, branch protection allows it.
+- **Then it deploys** if `deploy_command` is set. Otherwise it reports CI-only.
+- **It stops or revises.** Three failures on one subtask revise the plan and
+  resume. A contract-level failure, a protection refusal, a CI failure outside
+  the diff, or a failed deploy stops the run.
 
-Leave it alone. Per subtask it dispatches a fresh-context `implementer` task
-agent, then an independent read-only `validator`, and commits only on
-`VERDICT: PASS`. It ticks the plan checkbox in the same commit, so `git log` and
-the checklist cannot disagree.
+**A three-failure stop is not a bug.** Three consecutive failures on one subtask
+means the plan is wrong, not the attempt. If the contract holds, it revises the
+plan checklist and resumes; if the contract itself is wrong, it stops and hands
+you the evidence.
 
-You will see it commit. That is expected — commits are local, reversible, and
-not yet pushed.
+**If your session dies**, run `/skill:feature` again. There is no state file —
+it reads the first unticked box and reuses the filed issues. If the tree is
+dirty, `/skill:build` asks whether to continue or discard.
 
-**If it stops and says a subtask failed three times, that is not a bug.** Three
-consecutive failures means the subtask is not understood, so the answer is the
-plan, not another attempt. It will hand you the evidence and ask you to
-re-decide. Go back to step 2.
+Want one gate alone? `/skill:plan`, `/skill:build`, and `/skill:ship` remain
+runnable.
 
-**If your session dies**, just run `/skill:build` again. There is no state file
-— it reads the first unticked checkbox and resumes. If the tree is dirty it will
-ask whether to continue or discard, rather than guessing.
+### 3. Read the report
 
-### 4. `/skill:ship` — gates 5, 6 and 7
-
-Four reviewers run in parallel in one `task` call, blind to each other: spec,
-standards, security, ponytail. Then it opens a draft PR so CI can run on a clean
-machine, waits for green, fills the body, and marks it ready.
-
-**It never merges.** Read the PR body — specifically the **GAP** list, which is
-the only place the things gate 4 could not verify become visible. Each gap has a
-proposed disposition: fix now, waive, or split into a follow-up.
-
-Then you merge.
+The report names the merge commit, the issues closed, every GAP disposition, and
+each layer's real exit code. The PR body keeps that record after the merge, and
+`docs/plans/<slug>.md` stays in place.
 
 ---
 
@@ -224,12 +340,14 @@ Then you merge.
 |---|---|
 | a commit is refused | the validator did not PASS, or the code changed after it ran. Re-run gate 4 — do not look for a way past the extension |
 | `/skill:plan` is not a command | `skills.enableSkillCommands` is off, or omp was started outside the repo root. `.omp/config.yml` sets it per project |
-| a subtask fails 3× | the plan or the contract is wrong. Back to `/skill:plan` |
+| a subtask fails 3× | the plan is wrong. The run revises the checklist and resumes, or stops if the contract is wrong |
 | `/skill:build` sees a dirty tree | a previous session died mid-subtask. It will ask; it will not discard work |
 | CI is red, and you think it is not your change | reproduce it on the integration branch first, then report with evidence |
-| a GAP blocks merge | that is the gate working. Fix it, waive it explicitly, or ticket it |
+| a GAP blocks merge | that is the gate working. Fix it, or let gate 7 file a `follow-up` issue; it never merges a GAP that is neither fixed nor filed |
 | `--check` says a ticked task has no commit | the work is missing, or the commit subject lacks `**T<n>**`. Do not untick it to make the check pass |
-| `/skill:ship` says branch protection is missing | gate 7 has no machine enforcement. Fix it before merging anything |
+| `/skill:ship` says branch protection is missing | the autonomous merge has no machine enforcement. Fix it before merging anything |
+| `/skill:ship` refuses to merge | the definition of ready is not met, or protection requires approvals the agent cannot give. Fix the cause; do not admin-merge |
+| the deploy fails | the merge stands, the deploy did not. Fix forward; there is no auto-rollback |
 
 ---
 
@@ -244,7 +362,7 @@ Then you merge.
   RULES.md               invariants + pointers, sticky; carried on every request
   config.yml             project settings (skill commands)
   project-profile.md     the stack seam — commands, ports, globs, conventions
-  skills/                init-project · plan · build · ship
+  skills/                feature · init-project · plan · build · ship
   agents/                implementer · validator · spec/standards/security/ponytail-reviewer
   hooks/pre/workflow.ts  maps session_start / tool_call / assistant_message to the scripts
   hooks/*.sh             session-start (progress) · commit gate · validator sentinel
@@ -270,7 +388,7 @@ receive it, which is exactly what the invariants need. `AGENTS.md` would be
 project context for main sessions only, so it is the wrong home for rules the
 implementer and validator must follow.
 
-The four workflow skills carry `hide: true`, so they stay out of the model's
+The five workflow skills carry `hide: true`, so they stay out of the model's
 skill catalog but remain runnable as `/skill:<name>`. The agents are discovered
 from `.omp/agents/`; the reviewers and validator have no `edit`/`write` tools and
 run with `memory: false`, so their independence is structural rather than a
@@ -292,3 +410,13 @@ request.
 - Worktree-parallel builds no longer collide on the plan path, but they still
   share the spec documents and any source file two features touch. A
   coordinator must serialize merges or resolve those conflicts.
+- The merge is autonomous only where branch protection allows it:
+  `required_approving_review_count=0`, and the agent's token can read the
+  protection state. A repo that requires approving reviews, or an org plan
+  without protection, stops the run at gate 7. That stop is the gate, not a bug
+  — `--admin` is not the fix.
+- A GAP that means the contract or the plan is wrong still stops the run. It is
+  the one judgement no written condition replaces.
+- `Closes #N` only auto-closes on the default branch. When `integration_branch`
+  is not the default, gate 7 closes the issues explicitly; if the token lacks
+  permission, the report must say which issues stayed open.

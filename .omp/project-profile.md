@@ -11,6 +11,7 @@ is not:
 | `integration_branch` | `session-start.sh --check`, `/skill:plan`, `standards-reviewer`, `generate-ci.py` |
 | `commit_attribution` | `/skill:build`, `standards-reviewer`, `/skill:init-project` |
 | `source_globs`, `test_globs` | the validator and implementer agents, as prose |
+| `deploy_command` | `/skill:ship`, after the merge |
 | `frontend_dir`, `backend_dir`, `package_manager`, `runtime` | the agents, as context (where code goes, `pnpm` vs `npm`) |
 | `infra`, `ports` | prose only |
 
@@ -85,6 +86,13 @@ Never invoke a tool directly during verification. Always via `run.sh` — it
 prints the verdict in ≤5 lines and the real exit code. Raw tool output in
 context causes false failures and repeated runs.
 
+## Deploy
+
+```yaml
+# Run after a merge, from the repo root. `none` = CI only, no deploy step.
+deploy_command: none
+```
+
 ## Diff → layer mapping
 
 Which layers a change must pass. `always` layers run on every diff.
@@ -117,7 +125,12 @@ ports:
 A PR merges only when every box is true. `/skill:ship` checks these.
 
 - [ ] Every relevant layer passed, with a real exit code printed by `run.sh`
-- [ ] No open GAP (or each one explicitly waived by the human at gate 7)
+- [ ] Every GAP fixed, or filed as a linked `follow-up` issue — none waived
 - [ ] CI green
+- [ ] `SPEC`, `STANDARDS`, `SECURITY` PASS; ponytail findings acted on or recorded
 - [ ] `A1` spec review: every `AC-n` in `Requirements.md` is implemented
 - [ ] Plan checklist has no unticked box
+
+## After merge
+
+- [ ] `deploy_command` exited 0, or is `none` (CI only)
