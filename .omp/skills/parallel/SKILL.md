@@ -36,10 +36,10 @@ numbers are globally unique, append-only, every AC keeping its `verify:` line.
 
 This is the freeze. No worker edits `docs/Requirements.md`, `CONTEXT.md`,
 `docs/adr/`, or `.omp/project-profile.md` — the contract and the global
-vocabulary; a moving contract cannot merge serially. `docs/Architecture.md` and
-`docs/DESIGN.md` are appended per feature — a worker writes only its own
-`## <slug>` section and never another feature's — and the serial merge is where
-a section-level clash is resolved.
+vocabulary; a moving contract cannot merge serially. `docs/Architecture.md`,
+`docs/DESIGN.md`, and `docs/PRD.md` are appended per feature — a worker writes
+only its own `## <slug>` section and never another feature's — and the serial
+merge is where a section-level clash is resolved.
 
 ## 4. Prep commit and PR
 Dispatch the `validator` agent on the docs diff — the commit gate refuses a
@@ -69,9 +69,9 @@ need `--trust-repository`; never retry blindly.
 - Work in that worktree.
 - The contract is frozen; your scope is only your own `## <slug>` section. If it
   is incomplete, stop and report (the ambiguity gate) — never edit the contract.
-- Gate 1 is closed: do not write `docs/Requirements.md` or `docs/PRD.md` — the
-  coordinator wrote them at freeze. At gate 6 you may write only your own
-  `## <slug>` section of `docs/DESIGN.md`.
+- Gate 1 is closed: do not write `docs/Requirements.md` — the coordinator owns
+  it. In `docs/PRD.md` and `docs/DESIGN.md` write only your own `## <slug>`
+  section.
 - Run `/skill:plan` (no plan file exists yet, so it writes one; plan step 9
   skips the switch when the session is already on `feat/<slug>`), then
   `/skill:build`, then
