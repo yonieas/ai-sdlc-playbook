@@ -32,7 +32,8 @@ Four directories carry the workflow:
 - `.omp/agents/*.md` — task agent definitions. `/skill:build` and `/skill:ship`
   dispatch them by name with the `task` tool; omp discovers them from
   `.omp/agents/`.
-- `.omp/skills/*/SKILL.md` — the five workflow skills. `hide: true` keeps them
+- `.omp/skills/*/SKILL.md` — the six workflow skills, of which `/skill:parallel`
+  is optional and herdr-only. `hide: true` keeps them
   out of the model's skill catalog while leaving `/skill:<name>` reachable, which
   is the omp equivalent of a user-invoked-only command.
 - `.omp/hooks/pre/workflow.ts` — the event bridge. It maps `session_start`,
@@ -91,6 +92,15 @@ finds the contract incomplete it goes back.
 and in the spec review. The spec reviewer anchors to `Requirements.md`, not to
 the plan — so a plan that quietly drops a criterion is caught rather than
 blessed.
+
+**With parallel fan-out the spine holds one `## <feature>` section per feature.**
+AC numbers stay globally unique and append-only across sections, and the spec
+review is scoped to the section of the feature under review. One file keeps the
+thread resolvable — plan line, validator, spec review, and `Closes` all name the
+same `AC-n` — and a reviewer confined to its section cannot misread another
+feature's criteria as a gap in its own. A section named by a review that does
+not exist is a spec failure, not an empty scope, so a mis-scoped review cannot
+pass vacuously.
 
 ## GitHub issues
 
@@ -296,6 +306,42 @@ leaving it bare — an ADR that describes a choice nobody made gets believed.
 `.omp/RULES.md` is kept under ~50 lines. omp carries it on every request, in
 every session *including every subagent*, so it is a context tax paid for the
 whole pipeline; detail belongs in the file it is about.
+
+## Parallel features (herdr)
+
+Parallel features fan the same seven gates out; they do not fork the process, and
+two workers can disagree about facts — cheap to prevent at freeze, costly at merge.
+
+**The contract freezes first.** Every feature's contracts are written and merged
+in a prep PR before any worker starts, and workers may not edit that shared
+intent set. Otherwise the first feature to finish rewrites the global truth.
+
+**The prep PR merges on CI green plus the validator PASS its commit gate already
+required.** It runs no gate-5 reviewer fan-out and no gate-7 readiness check:
+every AC names behaviour that is not implemented yet, so spec review would fail
+it by construction, and there is no plan on that branch for
+`session-start.sh --check` to verify. The human reviewed the contract at gate 1,
+which is what gate 5 would otherwise do.
+
+**One visible herdr worktree and omp session per feature, capped at three.** They
+stay visible so a human can inspect progress without the agent's help. The cap is
+a resource limit — one database, one set of ports, one CPU.
+
+**Gates cannot cross-contaminate.** Each worktree has its own plan file and its
+own commit-gate sentinel, so a ticked box in one feature is invisible to another.
+Sharing either would let a worker pass a gate on evidence it did not produce.
+
+**A worker stops at gate 6.** Gate 7 integrates into a single protected branch, so
+it is serialized: the worker stops with a reviewed, green branch and the
+coordinator merges. Parallel merges would race that protection.
+
+**Disk is truth; herdr state only detects a dead or blocked pane.** What a worker
+did is answered by its files and commits. Pane state cannot answer it, because
+`idle` can hide a running job, so no worker is reaped on that signal alone.
+
+**A stopped worker is parked, not a global halt.** One feature stopping at a
+contract question leaves the others on their line; only the freeze is global. A
+dependent feature is refused, not ordered — a worktree cannot see its plan.
 
 ## Documents
 

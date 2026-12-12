@@ -22,6 +22,12 @@ The diff, `docs/Requirements.md`, and the plan checklist.
 1. **Read `docs/Requirements.md` first**, in full, including the non-goals.
    Each criterion reads `AC-n: WHEN <condition> THE SYSTEM SHALL <behaviour>`
    with a `verify:` line naming how it is exercised.
+
+   Your scope is the `## <feature>` section the invoker names. If the file has
+   no per-feature `##` sections, the scope is the whole file. If sections exist
+   and none matches the named one, that is `SPEC: FAIL` — wrong section, never
+   an empty scope. An `AC-n` outside the scope is not reported as missing.
+
 2. **For each `AC-n`, find the code that implements it.** Cite file and line.
    If you cannot find it, that is the finding — say so, do not infer that
    "somewhere else probably handles it".

@@ -128,7 +128,7 @@ A PR merges only when every box is true. `/skill:ship` checks these.
 - [ ] Every GAP fixed, or filed as a linked `follow-up` issue — none waived
 - [ ] CI green
 - [ ] `SPEC`, `STANDARDS`, `SECURITY` PASS; ponytail findings acted on or recorded
-- [ ] `A1` spec review: every `AC-n` in `Requirements.md` is implemented
+- [ ] `A1` spec review: every `AC-n` in this feature's `## <feature>` section of `Requirements.md` is implemented (the whole file when it has no sections)
 - [ ] Plan checklist has no unticked box
 
 ## After merge

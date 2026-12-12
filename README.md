@@ -279,6 +279,12 @@ You are set up. That was once per project repo.
 
 ## Per feature
 
+`/skill:parallel` is an optional sixth workflow skill: it runs several
+independent features in one run through herdr worktrees. Contracts are frozen in
+a prep PR first, each feature gets its own worktree and omp session (three at
+most), and merges stay serial. It needs herdr and `HERDR_ENV=1`; without them the
+default `/skill:feature` path is unchanged. Reasoning: `docs/SDLC.md`.
+
 ### 1. Grill the requirement — you
 
 ```
@@ -362,7 +368,7 @@ each layer's real exit code. The PR body keeps that record after the merge, and
   RULES.md               invariants + pointers, sticky; carried on every request
   config.yml             project settings (skill commands)
   project-profile.md     the stack seam — commands, ports, globs, conventions
-  skills/                feature · init-project · plan · build · ship
+  skills/                feature · init-project · parallel · plan · build · ship
   agents/                implementer · validator · spec/standards/security/ponytail-reviewer
   hooks/pre/workflow.ts  maps session_start / tool_call / assistant_message to the scripts
   hooks/*.sh             session-start (progress) · commit gate · validator sentinel
@@ -388,7 +394,7 @@ receive it, which is exactly what the invariants need. `AGENTS.md` would be
 project context for main sessions only, so it is the wrong home for rules the
 implementer and validator must follow.
 
-The five workflow skills carry `hide: true`, so they stay out of the model's
+The six workflow skills carry `hide: true`, so they stay out of the model's
 skill catalog but remain runnable as `/skill:<name>`. The agents are discovered
 from `.omp/agents/`; the reviewers and validator have no `edit`/`write` tools and
 run with `memory: false`, so their independence is structural rather than a

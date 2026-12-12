@@ -48,9 +48,11 @@ pipeline.
 Check each item, then offer the install command — do not assume, and report what
 was already there.
 
-**omp skill commands.** The workflow's five skills are invoked as
-`/skill:feature`, `/skill:plan`, `/skill:build`, `/skill:ship`, and
-`/skill:init-project`. Check:
+**omp skill commands.** The workflow's six skills are invoked as
+`/skill:feature`, `/skill:plan`, `/skill:build`, `/skill:ship`,
+`/skill:init-project`, and `/skill:parallel`. `/skill:parallel` is optional and
+only for repos that run herdr: it needs `HERDR_ENV=1` and the global herdr
+skill, so a missing herdr is not an install failure. Check:
 
 ```bash
 omp config get skills.enableSkillCommands   # must print true

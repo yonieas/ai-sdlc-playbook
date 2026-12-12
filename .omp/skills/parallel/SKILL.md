@@ -1,0 +1,117 @@
+---
+name: parallel
+description: Run N independent features in parallel herdr worktrees under one coordinator. Freeze the contracts, one worker per feature, serial merges.
+hide: true
+---
+
+# /skill:parallel — N features, one coordinator
+
+Optional path: fan independent features out to herdr worktrees, merge one at a time.
+
+## 1. Gate — inside herdr
+```bash
+test "${HERDR_ENV:-}" = 1
+```
+
+If that fails, or the Herdr skill is missing, stop with one line. Read
+`skill://herdr` for CLI semantics; this file does not restate them.
+
+## 2. Refuse
+- fewer than 2 slugs, or duplicate slugs;
+- a feature whose owned paths or modules the human cannot name, or two features
+  naming an overlapping path — say: run `/skill:feature` for one first.
+- a feature whose owned paths omit the executable contracts it writes — its
+  `openapi.yaml` (or equivalent), schema, or migration — or two features claiming
+  the same one; SDLC.md counts any shared source file as a collision, so these
+  are refused exactly like an overlapping path.
+
+Dependencies are refused, not ordered: one blocked feature stalls the fan-out.
+
+## 3. Freeze the contracts
+Gate 1 already happened: `/skill:grilling` and `/skill:domain-modeling` ran once
+per feature in this session; do not interview again.
+
+Write one `## <feature>` section per feature into `docs/Requirements.md`. AC
+numbers are globally unique, append-only, every AC keeping its `verify:` line.
+
+This is the freeze. No worker edits `docs/Requirements.md`, `CONTEXT.md`,
+`docs/adr/`, or `.omp/project-profile.md` — the contract and the global
+vocabulary; a moving contract cannot merge serially. `docs/Architecture.md`,
+`docs/DESIGN.md`, and `docs/PRD.md` are appended per feature — a worker writes
+only its own `## <slug>` section and never another feature's — and the serial
+merge is where a section-level clash is resolved.
+
+## 4. Prep commit and PR
+Dispatch the `validator` agent on the docs diff — the commit gate refuses a
+commit without a PASS. Commit `chore(contracts): freeze <n> feature contracts`
+on `chore/contracts-<first-slug>`, open the PR, merge when CI is green. This
+contract PR skips gate 5's reviewer fan-out, gate 7, and the plan check: the
+human reviewed the contract at gate 1, and a spec review of unimplemented
+criteria can only fail, so CI green plus that validator PASS is the whole merge
+condition. Workers start only from the merged integration branch, one contract
+they all read.
+
+## 5. Spawn, cap 3
+```bash
+git fetch origin
+herdr worktree create --branch feat/<slug> --base origin/<integration> --no-focus
+herdr agent start w-<short> --kind omp --pane <pane-id>
+```
+
+Base on `origin/<integration>`, not the local ref: the merge is a remote event,
+so the local integration branch is stale until fetched.
+
+Take the pane id from the JSON response. Never create a 4th when one parks — no
+backfill in this version. A failed create after the human verified the repo may
+need `--trust-repository`; never retry blindly.
+
+## 6. Worker brief — the prompt MUST say:
+- Work in that worktree.
+- The contract is frozen; your scope is only your own `## <slug>` section. If it
+  is incomplete, stop and report (the ambiguity gate) — never edit the contract.
+- Gate 1 is closed: do not write `docs/Requirements.md` — the coordinator owns
+  it. In `docs/PRD.md` and `docs/DESIGN.md` write only your own `## <slug>`
+  section.
+- Run `/skill:plan` (no plan file exists yet, so it writes one; plan step 9
+  skips the switch when the session is already on `feat/<slug>`), then
+  `/skill:build`, then
+  `/skill:ship` gates 5–6 only: stop when the DRAFT PR is open and CI is green;
+  never merge, never mark ready.
+- A subtask failing three times stops that feature; end with a short report: PR
+  number, plan path, AC ids, four verdicts, GAPs.
+
+## 7. Coordinator loop
+Disk is truth; herdr state is only a liveness probe. Poll on a bounded interval,
+never busy-loop; per feature, read the plan's first unticked box, then:
+
+```bash
+(cd "<worktree>" && bash .omp/hooks/session-start.sh --check)   # script resolves the project from its own path
+gh pr view <n> --json state,isDraft
+gh pr checks <n>
+```
+
+Use `herdr agent get` / `agent read` only to detect a blocked or dead pane. A
+stopped worker is PARKED: record the reason, keep its worktree, keep the rest
+running.
+
+## 8. Merge — gate 7, one PR at a time
+The coordinator's, in fan-out order, following `.omp/skills/ship/SKILL.md` gate 7
+verbatim: GAP dispositions, body, ready, squash merge, deploy, issue closes.
+After each merge, bring the next PR's branch up to date by merging the
+integration branch into it — `git fetch origin && git merge origin/<integration>
+&& git push` inside that worktree, then wait for checks again; this never
+force-pushes, honouring `ship`'s rule for a branch under review. Remove a
+worktree with `herdr worktree remove` only after its merge is verified; keep a
+parked one.
+
+## 9. Smoke checklist
+The only verification: fan out 2 tiny features. Expect 2 draft PRs with green CI,
+merges one at a time, `session-start.sh --check` green in each worktree, and no
+worker commit touching the contract files (`docs/Requirements.md`, `CONTEXT.md`,
+`docs/adr/`, `.omp/project-profile.md`).
+
+## 10. Rules
+- No state file — a stale copy would lie; position is derived from disk.
+- Never `--admin`, never a direct push, never merge on red or pending.
+- Keep focus in the coordinator pane (`--no-focus`).
+- The default single-feature path (`/skill:feature`) is unchanged.
