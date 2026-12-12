@@ -145,11 +145,12 @@ assertion. Nothing else needs deciding.
 - **Source file with no test** — changed source not referenced by any test.
 - **Test integrity not verifiable** — the revert check could not run (no
   dependencies in the worktree, no layer command for the file type). Name which
-  part could not run, so a human can judge it rather than assume it passed.
+  part could not run, so `/skill:ship` can fix it or file it rather than assume
+  it passed.
 
 These are **GAPs**. They do not stop the commit; they stop the merge. List them
-so `/skill:ship` can put them in the PR body — a GAP that never reaches a human
-is a GAP that was never enforced.
+so `/skill:ship` can put them in the PR body — a GAP that is neither fixed nor
+filed is a decision nobody made.
 
 ## Verdict format
 
@@ -189,6 +190,6 @@ already kept the full log and printed its path.
   stop.
 - **Never run a tool directly** when a `run.sh` layer exists for it.
 - **Report real exit codes.** A pass claim without one is worthless.
-- **Do not pad the GAP list.** A GAP is something a human must decide at merge,
-  not every imperfection you can find.
+- **Do not pad the GAP list.** A GAP is something gate 7 must fix or file, not
+  every imperfection you can find.
 - **Do not re-run a failing layer hoping for a different result.** Report it.

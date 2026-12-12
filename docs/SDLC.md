@@ -1,6 +1,6 @@
 # SDLC — how work moves through this repo
 
-The process. Seven gates, three of them yours. Skills run it; this file explains
+The process. Seven gates, one of them yours. Skills run it; this file explains
 *why* it is shaped this way, so the next person can change it on purpose instead
 of by accident.
 
@@ -8,18 +8,18 @@ of by accident.
 
 ```
  1  Requirements      you     grill the idea → contract (AC + non-goals)
- 2  Architecture      agent   contracts, conventions, subtask checklist
- ★                             you review the plan
+ 2  Architecture      agent   ambiguity gate, contracts, issues, checklist
  3  Implement         agent   one subtask, fresh context, test-first     ┐
  4  Validate          agent   independent, read-only, real exit codes   │ loop
     commit                        pass → commit · fail → back to 3       ┘
  5  Review            agent   four blind reviewers, in parallel
  6  CI                agent   same commands, clean machine
- ★ 7  Merge           you    PR + GAP list → your decision
+ 7  Merge + deploy    agent   GAPs closed, PR merged, deploy or CI only
 ```
 
-`/skill:plan` covers 1–2. `/skill:build` covers 3–4. `/skill:ship` covers 5–7. `/skill:init-project`
-runs once per repo.
+`/skill:feature` runs gates 2–7 as one command. `/skill:plan`, `/skill:build`,
+and `/skill:ship` remain runnable on their own. `/skill:init-project` runs once
+per repo.
 
 ## omp layout
 
@@ -32,7 +32,7 @@ Four directories carry the workflow:
 - `.omp/agents/*.md` — task agent definitions. `/skill:build` and `/skill:ship`
   dispatch them by name with the `task` tool; omp discovers them from
   `.omp/agents/`.
-- `.omp/skills/*/SKILL.md` — the four workflow skills. `hide: true` keeps them
+- `.omp/skills/*/SKILL.md` — the five workflow skills. `hide: true` keeps them
   out of the model's skill catalog while leaving `/skill:<name>` reachable, which
   is the omp equivalent of a user-invoked-only command.
 - `.omp/hooks/pre/workflow.ts` — the event bridge. It maps `session_start`,
@@ -41,22 +41,33 @@ Four directories carry the workflow:
 
 `.omp/project-profile.md` is the stack seam every skill reads.
 
-## The three human gates, and why exactly these
+## The one human gate, and the stops that replace the others
 
 **Gate 1 — requirements.** Not delegatable. This is where the contract is
 decided, and everything downstream is checked against it. An agent that
 interviews itself agrees with its own assumptions.
 
-**Gate 2 — the plan.** The last point where being wrong is cheap. Rejecting six
-lines of plan costs two minutes; rejecting five finished subtasks costs the
-feature. Both GitHub spec-kit and AWS Kiro gate here for the same reason.
+**The ambiguity gate** replaces the plan review at gate 2. Before designing, the
+agent checks the contract for testability, contradictions, missing non-goals, and
+decisions the interview did not make. It proceeds only when every check holds;
+otherwise it stops with a numbered list of questions. That is the second and last
+place a human speaks.
 
-**Gate 7 — merge.** The only irreversible action in the pipeline. Enforced by
-branch protection, not by convention — see *Machine enforcement* below.
+**Merge is machine-gated, not human-gated.** The conditions live in *Definition
+of ready* in `.omp/project-profile.md`, and `/skill:ship` checks them: four
+verdicts, CI green, no unticked box, every GAP fixed or filed, branch protection
+allows it. The agent does not waive a GAP; it fixes it or files it.
 
-Gates 3–6 are autonomous on purpose. They are mechanical, they are long, and
-pausing inside them buys very little: the work is uncommitted, reversible, and
-about to be reviewed twice more.
+Gates 3–7 are autonomous on purpose. They are mechanical, they are long, and
+pausing inside them buys very little. The merge is the only irreversible step, so
+its conditions are written down and checked by machine rather than left to a
+review that happens once.
+
+What replaced the human plan review: the ambiguity gate, four blind reviewers,
+and an independent validator. What replaced the human merge review: the
+definition of ready, branch protection, and the GAP dispositions. The trade is
+deliberate — the human's judgement at gates 2 and 7 becomes written conditions,
+and a run that cannot meet a condition stops instead of guessing.
 
 ## The contract
 
@@ -80,6 +91,22 @@ finds the contract incomplete it goes back.
 and in the spec review. The spec reviewer anchors to `Requirements.md`, not to
 the plan — so a plan that quietly drops a criterion is caught rather than
 blessed.
+
+## GitHub issues
+
+`/skill:plan` files them after the checklist exists, before the branch:
+
+- one **feature issue** — the contract link, the subtask list, the non-goals
+- one **subtask issue** per `T<n>`, labeled `ready-for-agent`
+- **follow-up issues** — created at gate 7 for a GAP that is real but out of
+  scope, so the merge is not blocked by work nobody planned
+
+Creation is idempotent: an exact title match is reused, so a resumed plan never
+files a second copy. The numbers go in the plan's `## Notes`, and gate 7 writes
+`Closes #N` into the PR body. GitHub only auto-closes on the repository's default
+branch, so when `integration_branch` differs (for example `develop`), gate 7
+closes the issues explicitly. The plan file stays the source of truth; the issues
+are its tracker copy.
 
 ## Conventions the reviewers cite
 
@@ -155,7 +182,8 @@ source file no test references, is a **GAP**.
 - **GAP does not block the commit.** The loop has to stay fast, and a module
   cannot have tests before it exists.
 - **GAP blocks the merge.** It is written into the PR body, where gate 7 reads
-  it. A GAP that never reaches a human was never enforced.
+  it. At merge, each one is fixed or filed as a `follow-up` issue; a GAP that is
+  neither is a decision nobody made.
 
 There is no coverage percentage. It was removed deliberately: a target forces
 tests for one-liners and constants to hit a number, and is gameable. "This
@@ -190,10 +218,11 @@ The shell gate denies with exit code 2; the extension turns any non-zero into
 too, so a hung gate is shut, not open. That is why the gate does no network or
 test work; it hashes a diff and exits.
 
-**Branch protection.** `main` refuses direct pushes and requires CI. This is
-what makes gate 7 real. `/skill:init-project` applies it and then **verifies it
-applied**, because a silent failure here leaves the human gate propped up by
-nothing.
+**Branch protection.** `main` refuses direct pushes and requires CI. It is what
+makes the autonomous merge safe: `/skill:ship` cannot push to the integration
+branch, and a PR that does not meet the conditions is refused.
+`/skill:init-project` applies it and then **verifies it applied**, because a
+silent failure here leaves the merge gate propped up by nothing.
 
 **Verification wrapper.** Every layer runs through `scripts/verify/run.sh`,
 never the raw tool. Raw output is written for a terminal: one measured case ran
@@ -291,12 +320,13 @@ evidence that does not exist yet.
 
 ## Deliberate departures
 
-Two, both chosen, both reversible.
+Three, all chosen, all reversible.
 
 **Fewer human gates than the industry.** GitHub spec-kit gates every transition
 and reviews each result before continuing; Kiro gates each phase. This workflow
-gates three times. Given that the 50%-reliable task horizon for coding agents is
-around an hour when that was measured, a gate 2→6 run is long enough that a
+gates once, at the requirement, and replaces the later checkpoints with written
+conditions and stops. Given that the 50%-reliable task horizon for coding agents
+is around an hour when that was measured, a gate 2→7 run is long enough that a
 wrong plan is expensive by the time it is noticed.
 
 That horizon is **a moving number, not a constant**: METR's March 2025 estimate
@@ -314,6 +344,13 @@ documented recommended practice, but a *blocking, machine-enforced* validation
 stage is not a pattern from the published toolkits. It is the part of this
 design with the least external evidence, which is why the gate it depends on has
 its own test.
+
+**The agent merges its own PR.** The published toolkits stop at a human merge
+review. This workflow replaces that review with an explicit, machine-checked
+definition of ready, and keeps the human at the one place their judgement cannot
+be reconstructed later: the requirement. The cost is real — a wrong merge is
+paid for in production, not in a plan review — which is why the stop conditions
+are listed in `/skill:feature` and why branch protection is not optional.
 
 ## Sources, and how far to trust them
 
@@ -352,3 +389,10 @@ stop leaning on it.
   refused.
 - The commit gate matches the `bash` tool. A `git commit` run through `eval` or
   a custom tool is not inspected. The workflow's skills commit through `bash`.
+- The autonomous merge needs branch protection that lets the PR author merge:
+  `required_approving_review_count=0`. An org that requires approvals stops the
+  run at gate 7 by design — `gh pr merge --admin` is not the workaround, because
+  it would bypass the same protection the definition of ready relies on.
+- The issue tracker is GitHub Issues only. There is no adapter for Jira, Linear,
+  or a local tracker; adding one means changing `/skill:plan` step 8 and
+  `/skill:ship` gate 7 together, because they share the `#N` thread.

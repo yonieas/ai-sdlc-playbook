@@ -42,9 +42,11 @@ on disk.
    compare against the `Branch:` line in `docs/plans/<slug>.md`; if they disagree, say
    so rather than switching, because a plan from a different branch is a
    different feature
-5. `git status` — is the tree dirty? A dirty tree means a previous session died
-   mid-subtask. Report what is uncommitted and ask: continue it, or discard?
-   Never discard work you were not asked to touch
+5. `git status` — is the tree dirty? An untracked `docs/plans/<slug>.md` on a
+   fresh plan is expected, not dirt: the plan gate writes it and the first
+   subtask commit carries it. Any other uncommitted change means a previous
+   session died mid-subtask — report it and ask: continue it, or discard? Never
+   discard work you were not asked to touch
 6. If a PR is open, read its body for the GAP list
 
 Print the brief — feature, subtasks done, next subtask, open GAPs, dirty tree —
@@ -150,7 +152,9 @@ Stop and report: the subtask, what each attempt tried, what the validator said
 each time, and your read on whether the plan or the contract is wrong.
 
 Routing back to gate 2 is the fix. Retrying is the thing that feels like
-progress and is not.
+progress and is not. If the contract holds, revise the failing subtask line and
+resume (plan step 7's revision branch). If the contract is wrong, stop — that is
+gate 1.
 
 ## Rules
 
@@ -173,4 +177,6 @@ progress and is not.
 ## When the checklist is done
 
 Report: subtasks completed, GAPs accumulated (these travel to the PR body),
-anything deferred. Then tell the user to run `/skill:ship`.
+anything deferred. Then read `.omp/skills/ship/SKILL.md` and start gate 5. Do not
+wait for the user: `/skill:ship` merges and deploys under its own definition of
+ready.

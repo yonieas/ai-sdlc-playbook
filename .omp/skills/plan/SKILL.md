@@ -1,13 +1,14 @@
 ---
 name: plan
-description: Turn an idea into a contract, an architecture, and a checklist of subtasks. Gate 1 and gate 2 of the workflow. Ends at a human review of the plan.
+description: Turn an idea into a contract, architecture, GitHub issues and a checklist. Gates 1 and 2. Continues to build once the contract is unambiguous.
 hide: true
 ---
 
 # /skill:plan — gates 1 and 2
 
-Turns an idea into three things: a written contract, an architecture, and a
-checklist of subtasks. Ends by **stopping** and asking the human to review.
+Turns an idea into a written contract, an architecture, GitHub issues, and a
+checklist of subtasks. Ends by continuing to `/skill:build`. The human review
+that used to be here is replaced by the ambiguity gate below.
 
 ## Gate 1 — the contract (human-led)
 
@@ -45,6 +46,27 @@ finds the contract incomplete it returns here.
 
 Also write, if the interview produced material for them: `docs/PRD.md` — the
 problem and the shape of the solution.
+
+### Ambiguity gate — the only stop left
+
+The interview is done. This gate replaces the human plan review, so it must be
+strict. Check all of these against `docs/Requirements.md`:
+
+- every `AC-n` is testable as written and has a real `verify:` line
+- at least one non-goal exists, and it excludes something plausible
+- no two criteria contradict each other
+- no criterion hides an unmade decision — framework, provider, auth model, data
+  retention, error copy, limit values
+- `CONTEXT.md` has no unresolved term the plan must use
+- the repo has a remote and `gh auth status` succeeds, because step 8 files the
+  issues
+
+**All hold → continue.** Do not ask "shall I proceed?". The human answered at
+grilling, and a second approval question is the checkpoint this design removes.
+
+**Any fails → stop.** Ask a numbered list of only the unresolved points, with
+your recommended answer for each. Do not invent an answer to a decision the
+human did not make, and do not design around a gap.
 
 ### `docs/DESIGN.md` — intent now, evidence later
 
@@ -151,7 +173,7 @@ features add two different files, so parallel builds do not fight over one
 `PLAN.md`.
 
 `<slug>` is the feature name lowercased with spaces replaced by hyphens. On the
-integration branch, step 8 creates `feat/<slug>`. On an existing `feat/<slug>`
+integration branch, step 9 creates `feat/<slug>`. On an existing `feat/<slug>`
 branch, that branch's slug is the only path you may write.
 
 **If `docs/plans/<slug>.md` already exists**, read it first:
@@ -159,8 +181,12 @@ branch, that branch's slug is the only path you may write.
 - fully ticked → its feature shipped. Do not overwrite it — it is the record.
   Tell the user to choose a new feature slug and start a new plan
 - partly ticked → a feature is in flight. Do not start a second plan for the
-  same slug. Tell the user, and offer to finish it (`/skill:build`) or abandon
-  it explicitly
+  same slug, refile its issues, or rewrite the checklist. Continue to
+  `/skill:build`, which resumes at the first unticked box
+- partly ticked **after a three-failure stop** → the plan is what failed, not
+  the attempt. Revise the failing subtask line (slice, seam, layers, blocking
+  edges) and any contract mismatch the failures exposed, then continue to
+  `/skill:build`. If the contract itself is wrong, stop: that is gate 1
 
 Use this shape exactly. The workflow's `session_start` handler parses it —
 counts `- [x]` against `- [ ]`, names the next task, and warns about a dirty
@@ -190,7 +216,46 @@ Rules the parser depends on:
   believed.
 - **Line 1 is `# <feature>`** — the handler prints it as the feature name.
 
-### 8. Create the feature branch
+### 8. File the GitHub issues
+
+The issues are the tracker's copy of the plan. `docs/plans/<slug>.md` stays the
+source of truth — do not move the checklist into an issue.
+
+Create two levels:
+
+- **one feature issue** — title `<feature>`; body: the full `AC-n` list,
+  `Contract: docs/Requirements.md`, `Plan: docs/plans/<slug>.md`, the subtask
+  lines, and the non-goals
+- **one issue per subtask** — title `T<n>: <slice>`; body: its `AC-n`, its
+  `verify:` lines, `blocked by`, `layers`, and `Plan: docs/plans/<slug>.md`.
+  Label it `ready-for-agent`.
+
+Create with `gh issue create --title "<title>" --body-file <file>`, and add
+`--label ready-for-agent` on subtask issues. If the label is missing, create it
+first: `gh label create ready-for-agent --force 2>/dev/null`.
+
+**Idempotent — list before create.** A resumed plan must not file a second copy
+of every issue:
+
+```bash
+gh issue list --state all --search 'T1: <slice> in:title' --json number,title
+```
+
+Reuse an exact title match. If `gh` is not authenticated or the repo has no
+remote, stop and report — `/skill:init-project` should have fixed that.
+
+Record the numbers in the plan's `## Notes` section, never on the task lines
+(the parser reads those):
+
+```text
+Feature issue: #12
+Sub-issues: T1 #13, T2 #14
+```
+
+Gate 7 writes `Closes #12, closes #13, closes #14` into the PR body, so GitHub
+closes all of them on merge. Do not close or edit them by hand.
+
+### 9. Create the feature branch
 
 Nothing is committed on the integration branch, so the branch has to exist before
 `/skill:build` starts. Create it here — the plan file is the only uncommitted
@@ -210,14 +275,14 @@ The convention is written in `docs/SDLC.md`, which is the source
 `standards-reviewer` cites at gate 5. A convention that only exists as a habit
 gives the reviewer nothing to quote, and it will invent one instead.
 
-## Then STOP
+## Then continue — no review stop
 
-Print the plan — subtasks, AC coverage, what you cut and why, dependency edges —
-and hand it to the human.
+Print one short block: subtasks, AC coverage, what you cut and why, dependency
+edges, and the issue numbers from step 8.
 
-Do not begin implementing. This is gate 2's review point, and the last place a
-wrong plan is still cheap: rejecting six lines of plan costs two minutes;
-rejecting five finished subtasks costs the whole feature.
+Then read `.omp/skills/build/SKILL.md` and start gate 3. Do not ask for approval
+of the plan. The ambiguity gate is where a wrong plan is caught now; a second
+human checkpoint here is the cost this workflow removes.
 
-Ask directly: **"Does this plan match what you want built? Anything to add or
-cut before I start?"**
+If this is a resumed feature (step 7), skip the printing and continue to
+`/skill:build`.
