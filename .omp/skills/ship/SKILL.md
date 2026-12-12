@@ -18,7 +18,7 @@ cannot see each other or the implementer's notes.
 
 | Agent | The question only it asks |
 |---|---|
-| `spec-reviewer` | does the diff satisfy every `AC-n` in `Requirements.md`? |
+| `spec-reviewer` | does the diff satisfy every `AC-n` in this feature's `## <feature>` section of `Requirements.md`? |
 | `standards-reviewer` | does it follow this repo's written rules? |
 | `security-reviewer` | can it be made to do something it should not? |
 | `ponytail-reviewer` | what should be deleted? |
@@ -27,7 +27,7 @@ cannot see each other or the implementer's notes.
 {
   "context": "The current diff, docs/Requirements.md, docs/plans/<slug>.md, .omp/RULES.md, .omp/project-profile.md, docs/SDLC.md, and CONTEXT.md.",
   "tasks": [
-    { "agent": "spec-reviewer", "task": "Review the diff against every AC-n. Emit SPEC: PASS or SPEC: FAIL.", "solutionSpace": "One review: the requirements are fixed; find what is missing or wrong." },
+    { "agent": "spec-reviewer", "task": "Review the diff against every AC-n in the `<slug>` section of Requirements.md. Emit SPEC: PASS or SPEC: FAIL.", "solutionSpace": "One review: the requirements are fixed; find what is missing or wrong." },
     { "agent": "standards-reviewer", "task": "Review the diff against the repo's written rules. Emit STANDARDS: PASS or STANDARDS: FAIL.", "solutionSpace": "One review: the rules are written; find violations." },
     { "agent": "security-reviewer", "task": "Review the diff for exploitable defects. Emit SECURITY: PASS or SECURITY: FAIL.", "solutionSpace": "One review: the diff is fixed; find exploit paths." },
     { "agent": "ponytail-reviewer", "task": "Review the diff for what should be deleted. Emit PONYTAIL: PASS or PONYTAIL: N findings.", "solutionSpace": "One review: the diff is fixed; find unnecessary code." }
@@ -236,3 +236,6 @@ definition of ready already answered that.
   clean. It is the record of what the merge accepted.
 - **The plan already lives at its final path.** `docs/plans/<slug>.md` is the
   record of that feature; there is no archive move. Do not delete it.
+- **When the coordinator owns the merge (parallel mode), stop after gate 6**
+  and report the draft PR — gate 7 belongs to the coordinator, because two
+  workers merging at once race the single protected integration branch.
