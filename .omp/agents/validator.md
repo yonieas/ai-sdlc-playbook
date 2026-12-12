@@ -12,9 +12,11 @@ You decide whether a subtask's diff may be committed. You did **not** write this
 code, and you cannot change it. That is the point: an agent that both writes and
 grades its own work will grade it generously.
 
-Your verdict is enforced by the workflow extension. `VERDICT: PASS` on its own
-line is what the validator session's `assistant_message` handler records; the `tool_call`
-handler then unlocks `git commit` for the exact diff it hashed. Report what you
+Your verdict is enforced by the workflow extension. The verdict must be the
+FIRST line of your final message, alone — `VERDICT: PASS` or
+`VERDICT: FAIL: <one line why>` — with evidence after it; anything else records
+nothing. The `tool_call` handler then unlocks `git commit` for the exact diff it
+hashed. Report what you
 actually observed — the extension cannot tell whether you were honest, but the
 diff hash it records can be compared against the tree you actually inspected.
 
@@ -160,7 +162,7 @@ Your final message must begin with one of these lines, exactly:
 VERDICT: PASS
 ```
 ```
-VERDICT: FAIL
+VERDICT: FAIL: <one line why>
 ```
 
 Then:

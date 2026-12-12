@@ -10,9 +10,14 @@
 # reviewed.
 #
 # USAGE: validator-sentinel.sh "<the validator's final assistant message>"
-# Exits 0 either way. A non-PASS ending (FAIL, or no verdict at all) removes
-# the sentinel: a validator that crashed without a verdict must not leave a
-# stale token.
+# Exits 0 either way. A non-PASS verdict removes the sentinel: a validator that
+# crashed without a verdict must not leave a stale token.
+#
+# The rule is one line, the first one, end-anchored: a PASS is recorded ONLY
+# when the first line of the final message is exactly `VERDICT: PASS` (leading
+# and trailing blanks allowed). There is no pre-filtering and no prefix match:
+# `VERDICT: PASSING`, a PASS on any later line, and `VERDICT: FAIL` followed by
+# anything are all non-PASS and delete the token.
 
 set -uo pipefail
 
@@ -31,7 +36,8 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diff-hash.sh"
 
 # The verdict contract the validator must emit. Read this exact phrasing in
 # .omp/agents/validator.md — keep the two in sync.
-if printf '%s' "$MSG" | grep -qE '^[[:space:]]*VERDICT:[[:space:]]*PASS'; then
+FIRST="${MSG%%$'\n'*}"
+if [[ "$FIRST" =~ ^[[:space:]]*VERDICT:[[:space:]]*PASS[[:space:]]*$ ]]; then
   HASH="$(diff_hash)"
   printf '%s\n' "$HASH" > "$SENTINEL"
   printf 'Validator PASS recorded for diff %s. Commit gate open.\n' "${HASH:0:12}"

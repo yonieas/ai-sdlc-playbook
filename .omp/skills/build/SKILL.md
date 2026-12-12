@@ -106,7 +106,7 @@ subtask and let it look.
   "tasks": [
     {
       "agent": "validator",
-      "task": "Validate T2. Run the relevant layers, audit test integrity, and emit VERDICT: PASS or VERDICT: FAIL.",
+      "task": "Validate T2. Run the relevant layers, audit test integrity, and begin your final message with the verdict line: VERDICT: PASS or VERDICT: FAIL: <one line why>.",
       "solutionSpace": "One verdict: the diff is fixed; find whether it passes."
     }
   ]

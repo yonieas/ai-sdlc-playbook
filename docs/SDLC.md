@@ -216,7 +216,9 @@ validated diff. Its `tool_call` handler refuses the `bash` call that would run
 `git commit` unless the token matches the current diff. It uses
 `assistant_message`, not `agent_end`: agent-core invokes the event subscriber
 fire-and-forget, so an `agent_end` write can land after the task returns and the
-orchestrator is already committing. Consequences:
+orchestrator is already committing. The validator's verdict must be the first
+line of its final message — one rule, enforced by the sentinel script.
+Consequences:
 
 - the validator cannot be skipped
 - a verdict cannot be reused after the code changes under it
@@ -228,9 +230,11 @@ The shell gate denies with exit code 2; the extension turns any non-zero into
 too, so a hung gate is shut, not open. That is why the gate does no network or
 test work; it hashes a diff and exits.
 
-**Branch protection.** `main` refuses direct pushes and requires CI. It is what
-makes the autonomous merge safe: `/skill:ship` cannot push to the integration
-branch, and a PR that does not meet the conditions is refused.
+**Branch protection.** `main` refuses direct pushes, and its required status
+check is installed at the first PR — the only moment its name is observable, so
+before then protection requires no check and gate 7's command chain is the gate.
+It is what makes the autonomous merge safe: `/skill:ship` cannot push to the
+integration branch, and a PR that does not meet the conditions is refused.
 `/skill:init-project` applies it and then **verifies it applied**, because a
 silent failure here leaves the merge gate propped up by nothing.
 
@@ -425,9 +429,10 @@ stop leaning on it.
 - `run.sh` is a single point of failure — if it breaks, all six layers break.
   `run.sh --selftest` is therefore the first step of CI, before anything it
   gates.
-- L2 and L4 need infrastructure; L4 and L5 need a browser. In CI they are wired
-  but commented out rather than faked. A browser test that never opens a browser
-  is worse than no browser test.
+- L4 needs a running app, and L4 and L5 need a browser. In CI they are wired but
+  commented out rather than faked; integration (L2) does run, against a CI
+  postgres service. A browser test that never opens a browser is worse than no
+  browser test.
 - The tests here cover the playbook's *mechanisms* (wrapper contract, commit
   gate, CI generation). That omp invokes the extension on `session_start`,
   `tool_call`, and `assistant_message` is harness behaviour these tests cannot reach —

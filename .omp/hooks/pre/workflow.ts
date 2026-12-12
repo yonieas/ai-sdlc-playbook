@@ -93,9 +93,10 @@ export default function workflow(pi) {
 	pi.on("assistant_message", async (event, ctx) => {
 		if (ctx.agent?.kind !== "sub" || ctx.agent?.name !== "validator") return;
 
-		const text = messageText(event.message);
-		if (!/^\s*VERDICT:/.test(text)) return;
-		await pi.exec("bash", [`${HOOKS}/validator-sentinel.sh`, text], {
+		// The verdict rule lives in validator-sentinel.sh, where test_gate.sh
+		// covers it: one rule in one tested place, because a second copy of the
+		// rule drifted once already.
+		await pi.exec("bash", [`${HOOKS}/validator-sentinel.sh`, messageText(event.message)], {
 			cwd: ctx.cwd,
 			timeout: 15000,
 		});
