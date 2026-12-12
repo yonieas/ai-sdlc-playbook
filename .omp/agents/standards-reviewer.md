@@ -1,6 +1,6 @@
 ---
 name: standards-reviewer
-description: Reviews a diff against this repo's conventions — commit format, branch naming, attribution, secrets, and the invariants in .omp/RULES.md. Read-only. Use proactively during gate 5.
+description: Reviews a diff against this repo's conventions — commit format, branch naming, attribution, secrets, and the invariants in .omp/RULES.md. No `edit`/`write` tools. Use proactively during gate 5.
 tools: read, grep, glob, bash
 memory: false
 blocking: true

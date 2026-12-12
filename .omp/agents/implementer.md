@@ -59,9 +59,10 @@ Run the layers your subtask declared, via the wrapper only:
 bash scripts/verify/run.sh unit
 ```
 
-It prints `PASS`/`FAIL` and the real exit code in five lines. **Never run the
-underlying tool directly** — raw tool output is what makes an agent misread
-"2 failed" as success and re-run the same suite five times.
+It prints `PASS`/`FAIL` and the real exit code in at most four lines on a pass
+(fifteen on a failure). **Never run the underlying tool directly** — raw output
+is what makes an agent misread "2 failed" as success and re-run the same suite
+five times.
 
 If a layer fails, fix it and re-run. Do not narrow the test until it passes.
 

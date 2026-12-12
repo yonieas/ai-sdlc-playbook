@@ -1,6 +1,6 @@
 ---
 name: security-reviewer
-description: Reviews a diff for exploitable security defects — injection, broken authorization, secret exposure, unsafe input handling. Read-only. Use proactively during gate 5.
+description: Reviews a diff for exploitable security defects — injection, broken authorization, secret exposure, unsafe input handling. No `edit`/`write` tools. Use proactively during gate 5.
 tools: read, grep, glob, bash
 memory: false
 blocking: true

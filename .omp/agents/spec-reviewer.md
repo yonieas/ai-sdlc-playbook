@@ -1,6 +1,6 @@
 ---
 name: spec-reviewer
-description: Reviews a diff against the acceptance criteria in Requirements.md to find unimplemented or misimplemented requirements. Read-only. Use proactively during gate 5.
+description: Reviews a diff against the acceptance criteria in Requirements.md to find unimplemented or misimplemented requirements. No `edit`/`write` tools. Use proactively during gate 5.
 tools: read, grep, glob, bash
 memory: false
 blocking: true
@@ -23,7 +23,7 @@ The diff, `docs/Requirements.md`, and the plan checklist.
    Each criterion reads `AC-n: WHEN <condition> THE SYSTEM SHALL <behaviour>`
    with a `verify:` line naming how it is exercised.
 
-   Your scope is the `## <feature>` section the invoker names. If the file has
+   Your scope is the `## <slug>` section the invoker names. If the file has
    no per-feature `##` sections, the scope is the whole file. If sections exist
    and none matches the named one, that is `SPEC: FAIL` — wrong section, never
    an empty scope. An `AC-n` outside the scope is not reported as missing.

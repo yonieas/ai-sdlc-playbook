@@ -29,6 +29,7 @@ run "new-test file selection"        bash scripts/verify/new-tests.sh --selftest
 run "commit gate behaviour"          bash .omp/hooks/test_gate.sh
 run "progress tracking"              bash .omp/hooks/session-start.sh --selftest
 run "CI is in sync with layers.conf" python3 scripts/verify/generate-ci.py --check
+run "CI generator behaviour"         python3 scripts/verify/generate-ci.py --selftest
 
 printf '\n==========================\n'
 if [[ $FAILED -eq 0 ]]; then

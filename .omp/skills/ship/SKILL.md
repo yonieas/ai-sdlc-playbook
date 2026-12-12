@@ -12,13 +12,14 @@ is what stops a merge that does not meet the conditions.
 
 ## Gate 5 — four reviewers, blind
 
-Dispatch all four in **one `task` call**, as four items in `tasks[]`. Each is
-read-only, each owns one axis, and each runs with `memory: false`, so they
-cannot see each other or the implementer's notes.
+Dispatch all four in **one `task` call**, as four items in `tasks[]`. Each owns
+one axis and has no `edit` or `write` tools: its `bash` is for inspecting the
+repo, not editing. Each runs with `memory: false`, so they cannot see each
+other or the implementer's notes.
 
 | Agent | The question only it asks |
 |---|---|
-| `spec-reviewer` | does the diff satisfy every `AC-n` in this feature's `## <feature>` section of `Requirements.md`? |
+| `spec-reviewer` | does the diff satisfy every `AC-n` in this feature's `## <slug>` section of `Requirements.md`? |
 | `standards-reviewer` | does it follow this repo's written rules? |
 | `security-reviewer` | can it be made to do something it should not? |
 | `ponytail-reviewer` | what should be deleted? |
@@ -85,12 +86,18 @@ merge — then watch the run. Gate 7 fills the body and marks it ready.
 BRANCH="$(git branch --show-current)"
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 git push -u origin "$BRANCH"
-gh pr view --json number >/dev/null 2>&1 \
-  || gh pr create --draft --base "${INTEGRATION_BRANCH:-main}" \
-       --title "<feature>" --body "CI gate — body filled at gate 7."
-gh pr view --json number --jq .number > /tmp/pr-number
-gh pr checks --watch
+PR="$(gh pr view "$BRANCH" --json number --jq .number 2>/dev/null || true)"
+if [[ -z "$PR" ]]; then
+  gh pr create --draft --base "${INTEGRATION_BRANCH:-main}" \
+    --title "<feature>" --body "CI gate — body filled at gate 7."
+  PR="$(gh pr view "$BRANCH" --json number --jq .number)"
+fi
+gh pr checks "$PR" --watch
 ```
+
+The PR is looked up from the branch every time; there is no `/tmp/pr-number`,
+because that path is machine-global, so parallel worktrees overwrite each
+other's number and a worker can merge someone else's PR.
 
 If `gh pr checks` reports no checks yet, wait a few seconds and run it again:
 the run is created just after the PR.
@@ -131,6 +138,9 @@ GAP, merge, then deploy or report CI-only.
 Each GAP gets exactly one disposition. "Waive" is not one — a GAP that is not
 fixed must point at an issue.
 
+The plan's `## Notes` carries the durable `GAPs:` block written at gate 4; the
+PR body is a copy of it.
+
 | GAP | Disposition |
 |---|---|
 | fixable inside the frozen contract | fix it: implementer, validator, commit, push, wait for CI again |
@@ -145,14 +155,7 @@ changing under the code, and it is how this workflow rots.
 
 ### 2. Fill the body, mark ready, merge
 
-Write the body to a file, fill it, mark the PR ready:
-
-```bash
-PR="$(cat /tmp/pr-number 2>/dev/null || gh pr view --json number --jq .number)"
-printf '%s' "$PR" > /tmp/pr-number
-gh pr edit "$PR" --body-file /tmp/pr-body.md
-gh pr view "$PR" --json isDraft --jq '.isDraft' | grep -q true && gh pr ready "$PR"
-```
+Write the body to a file from the template below.
 
 **The PR body is where the GAPs stay visible after the merge.** A GAP that is
 neither fixed nor filed is a decision nobody made.
@@ -174,19 +177,43 @@ Closes #<feature>, closes #<T1>, closes #<T2>
 <finding, and why it was left>
 ```
 
-Then check the definition of ready and merge:
+Then run **one block** — fill the body, mark ready, merge, prove, close. One
+block, because `PR` is captured before the merge: after `--delete-branch` gh
+switches to the base branch and deletes the local head, so re-deriving `PR`
+afterwards queries the wrong branch.
 
 ```bash
-PR="$(cat /tmp/pr-number)"
+BRANCH="${PR_BRANCH:-$(git branch --show-current)}"
+PR="$(gh pr view "$BRANCH" --json number --jq .number)"
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
+
+# gh 2.23's `pr edit` can fail on a projectCards GraphQL error; REST PATCH works.
+gh pr edit "$PR" --body-file /tmp/pr-body.md \
+  || gh api -X PATCH "repos/{owner}/{repo}/pulls/$PR" -F "body=@/tmp/pr-body.md"
+gh pr view "$PR" --json isDraft --jq '.isDraft' | grep -q true && gh pr ready "$PR"
+
 bash .omp/hooks/session-start.sh --check \
   && gh pr checks "$PR" --watch \
   && gh pr view "$PR" --json statusCheckRollup \
        --jq '(.statusCheckRollup | length) > 0 and ([.statusCheckRollup[] | (.conclusion // .state)] | map(select(. != "SUCCESS" and . != "SKIPPED" and . != "NEUTRAL")) | length == 0)' \
        | grep -qx true \
-  && gh pr merge "$PR" --squash --delete-branch
+  && gh pr merge "$PR" --squash --delete-branch \
+  && gh pr view "$PR" --json state,mergedAt,mergeCommit
+
+# GitHub closes `Closes #N` only on the default branch. Elsewhere, close here.
+DEFAULT_BRANCH="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
+if [[ "$INTEGRATION_BRANCH" != "$DEFAULT_BRANCH" ]] \
+   && [[ "$(gh pr view "$PR" --json state --jq .state)" == "MERGED" ]]; then
+  MERGE_SHA="$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)"
+  for n in <feature> <T1> <T2>; do
+    gh issue close "$n" --comment "Merged into $INTEGRATION_BRANCH in $MERGE_SHA"
+  done
+fi
 ```
+
+The close loop runs only when the PR is `MERGED`, so a refused merge closes
+nothing.
 
 A non-zero from either guard must stop the merge. Branch protection may not yet
 require the CI check (it is installed at the first PR, in gate 6), so this chain
@@ -200,31 +227,6 @@ must not read as green, and one non-success conclusion must refuse the merge.
 If `gh pr merge` is refused, that is branch protection working — **stop and
 report**. No `--admin`, no direct push to the integration branch, no merge with
 red or pending checks.
-
-Prove the merge landed rather than assume it:
-
-```bash
-PR="$(cat /tmp/pr-number)"
-MERGE_SHA="$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)"
-gh pr view "$PR" --json state,mergedAt,mergeCommit
-```
-
-GitHub closes `Closes #N` only when the merge lands on the repository's **default
-branch**. If `integration_branch` is different (for example `develop`), close the
-linked issues explicitly, naming the merge commit:
-
-```bash
-PR="$(cat /tmp/pr-number)"
-INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
-INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
-MERGE_SHA="$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)"
-DEFAULT_BRANCH="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
-if [[ "$INTEGRATION_BRANCH" != "$DEFAULT_BRANCH" ]]; then
-  for n in <feature> <T1> <T2>; do
-    gh issue close "$n" --comment "Merged into $INTEGRATION_BRANCH in $MERGE_SHA"
-  done
-fi
-```
 
 ### 3. Deploy, or CI only
 
@@ -263,7 +265,9 @@ definition of ready already answered that.
 - **Never bypass protection.** No `--admin`, no direct push to the integration
   branch, no merge on red or pending checks. A refusal is the gate working.
 - **Never force-push** a branch under review. Add commits.
-- **Never close the issue yourself.** `Closes #N` does it on merge.
+- **Never close an issue by hand.** `Closes #N` does it on merge — with one
+  exception, the explicit close block above, for an integration branch that is
+  not the default.
 - **Never re-run CI hoping for green.** If it is flaky, that is a finding.
 - **Do not pad the GAP list** to look careful, and do not empty it to look
   clean. It is the record of what the merge accepted.

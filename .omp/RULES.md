@@ -27,17 +27,21 @@ condition cannot be met. Full process: `docs/SDLC.md`.
 - **Uploads are untrusted input.**
 - **Destructive actions need explicit human confirmation** — force-push, branch
   delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
-  merging, closing issues. A question is not an authorization. **Exception:**
-  `/skill:ship` may merge its own PR, delete its feature branch, and close the
-  issues its PR body names, once the definition of ready in
-  `project-profile.md` holds. Nothing else is pre-authorized.
-- **Never push to `main`.** Protected. Open a PR.
+  merging, closing issues. A question is not an authorization. **Exceptions:**
+  `/skill:init-project` may make the single initial push that publishes the
+  adoption commit before protection exists; `/skill:ship` may merge its own PR,
+  delete its feature branch, and close the issues its PR body names, once the
+  definition of ready in `project-profile.md` holds; in parallel mode the
+  coordinator merges the prep PR on CI green plus the validator PASS, and each
+  feature PR through ship's gate 7. Nothing else is pre-authorized.
+- **Never push to the integration branch** — `integration_branch` in the
+  profile, `main` by default. Protected. Open a PR.
 
 ## Pointers
 
 | Need | Read |
 |---|---|
-| **Where the work stands** | `docs/plans/<branch-slug>.md` — the first unticked box is the position |
+| **Where the work stands** | `docs/plans/<branch-slug>.md` — the first box that is neither ticked nor deferred is the position |
 | Stack, commands, ports, globs | `.omp/project-profile.md` |
 | Domain vocabulary | `CONTEXT.md` |
 | Why a decision was made | `docs/adr/` |

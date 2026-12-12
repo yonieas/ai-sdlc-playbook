@@ -182,7 +182,8 @@ branch, that branch's slug is the only path you may write.
   Tell the user to choose a new feature slug and start a new plan
 - partly ticked → a feature is in flight. Do not start a second plan for the
   same slug, refile its issues, or rewrite the checklist. Continue to
-  `/skill:build`, which resumes at the first unticked box
+  `/skill:build`, which resumes at the first box that is neither ticked nor
+  deferred
 - partly ticked **after a three-failure stop** → the plan is what failed, not
   the attempt. Revise the failing subtask line (slice, seam, layers, blocking
   edges) and any contract mismatch the failures exposed, then continue to
