@@ -199,8 +199,16 @@ bash .omp/hooks/session-start.sh --check \
   && gh pr view "$PR" --json statusCheckRollup \
        --jq '(.statusCheckRollup | length) > 0 and ([.statusCheckRollup[] | (.conclusion // .state)] | map(select(. != "SUCCESS" and . != "SKIPPED" and . != "NEUTRAL")) | length == 0)' \
        | grep -qx true \
-  && gh pr merge "$PR" --squash --delete-branch \
-  && gh pr view "$PR" --json state,mergedAt,mergeCommit
+  || { echo "definition of ready not met — refusing to merge"; exit 1; }
+
+# In a linked worktree the head branch is held by another checkout, so gh can
+# exit non-zero after the merge landed. Treat that as cleanup only: fatal
+# unless the PR is actually MERGED.
+if ! gh pr merge "$PR" --squash --delete-branch; then
+  STATE="$(gh pr view "$PR" --json state --jq .state)"
+  [[ "$STATE" == "MERGED" ]] || { echo "merge failed (state $STATE) — stopping"; exit 1; }
+fi
+gh pr view "$PR" --json state,mergedAt,mergeCommit
 
 # GitHub closes `Closes #N` only on the default branch. Elsewhere, close here.
 DEFAULT_BRANCH="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
@@ -225,9 +233,9 @@ usage error here is a non-zero that blocks every merge. The rollup guard is
 explicit rather than trusting the exit code: an empty rollup (no checks yet)
 must not read as green, and one non-success conclusion must refuse the merge.
 
-If `gh pr merge` is refused, that is branch protection working — **stop and
-report**. No `--admin`, no direct push to the integration branch, no merge with
-red or pending checks.
+If the block stopped with `merge failed (state OPEN)`, that is branch protection
+working — **stop and report**. No `--admin`, no direct push to the integration
+branch, no merge with red or pending checks.
 
 ### 3. Deploy, or CI only
 
