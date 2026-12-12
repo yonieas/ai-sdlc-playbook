@@ -181,13 +181,21 @@ PR="$(cat /tmp/pr-number)"
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
 bash .omp/hooks/session-start.sh --check \
-  && gh pr checks "$PR" --watch --fail-fast \
+  && gh pr checks "$PR" --watch \
+  && gh pr view "$PR" --json statusCheckRollup \
+       --jq '(.statusCheckRollup | length) > 0 and ([.statusCheckRollup[] | (.conclusion // .state)] | map(select(. != "SUCCESS" and . != "SKIPPED" and . != "NEUTRAL")) | length == 0)' \
+       | grep -qx true \
   && gh pr merge "$PR" --squash --delete-branch
 ```
 
 A non-zero from either guard must stop the merge. Branch protection may not yet
 require the CI check (it is installed at the first PR, in gate 6), so this chain
 is the gate — do not split it back into separate commands.
+
+Plain `--watch`, no `--fail-fast`: that flag does not exist in gh 2.23, and a
+usage error here is a non-zero that blocks every merge. The rollup guard is
+explicit rather than trusting the exit code: an empty rollup (no checks yet)
+must not read as green, and one non-success conclusion must refuse the merge.
 
 If `gh pr merge` is refused, that is branch protection working — **stop and
 report**. No `--admin`, no direct push to the integration branch, no merge with
