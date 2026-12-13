@@ -39,6 +39,12 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diff-hash.sh"
 FIRST="${MSG%%$'\n'*}"
 if [[ "$FIRST" =~ ^[[:space:]]*VERDICT:[[:space:]]*PASS[[:space:]]*$ ]]; then
   HASH="$(diff_hash)"
+  if [[ -z "$HASH" ]]; then
+    # Nothing to certify: the gate allows an empty diff without a verdict.
+    rm -f "$SENTINEL" 2>/dev/null
+    printf 'Validator PASS on an empty diff; no sentinel needed.\n'
+    exit 0
+  fi
   printf '%s\n' "$HASH" > "$SENTINEL"
   printf 'Validator PASS recorded for diff %s. Commit gate open.\n' "${HASH:0:12}"
   exit 0

@@ -27,23 +27,34 @@
 # `git add` would mutate the user's staged state as a side effect, breaking
 # `git add -p` and partial commits.
 #
+# RETURNS NOTHING when there is nothing to commit. Hashing the empty stream
+# would yield sha256("") = e3b0c442…, a value that never equals a recorded
+# verdict — so a clean tree would read as "the code changed after the validator
+# ran" and refuse commits that have nothing to add (`--amend` with no change,
+# `--allow-empty`). The gate treats empty as "nothing to commit" and stays open.
+#
 # Callers must cd to the repo root first. No python3 here on purpose: the hooks
 # deliberately stay fast, and this needs nothing beyond git, cat and sha256sum.
 
 diff_hash() {
-  {
-    if git rev-parse --verify HEAD >/dev/null 2>&1; then
-      git diff HEAD -- . ':(exclude)*.md'
-    else
-      git diff --cached -- . ':(exclude)*.md'
-    fi
-    # -z + read -d '' so filenames with spaces or newlines cannot splice the
-    # stream and produce a hash for a different set of files than git listed.
-    git ls-files -o --exclude-standard -z 2>/dev/null \
-      | while IFS= read -r -d '' f; do
-          case "$f" in *.md) continue ;; esac
-          printf 'untracked %s\n' "$f"
-          cat -- "$f" 2>/dev/null
-        done
-  } 2>/dev/null | sha256sum | cut -d' ' -f1
+  local payload
+  payload="$(
+    {
+      if git rev-parse --verify HEAD >/dev/null 2>&1; then
+        git diff HEAD -- . ':(exclude)*.md'
+      else
+        git diff --cached -- . ':(exclude)*.md'
+      fi
+      # -z + read -d '' so filenames with spaces or newlines cannot splice the
+      # stream and produce a hash for a different set of files than git listed.
+      git ls-files -o --exclude-standard -z 2>/dev/null \
+        | while IFS= read -r -d '' f; do
+            case "$f" in *.md) continue ;; esac
+            printf 'untracked %s\n' "$f"
+            cat -- "$f" 2>/dev/null
+          done
+    } 2>/dev/null
+  )"
+  [[ -n "$payload" ]] || return 0
+  printf '%s' "$payload" | sha256sum | cut -d' ' -f1
 }
