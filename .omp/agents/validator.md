@@ -1,6 +1,6 @@
 ---
 name: validator
-description: Independent verification of a subtask's diff before it may be committed. Runs the verification layers, audits test integrity, and emits a PASS/FAIL verdict. Read-only by design — it cannot fix what it judges.
+description: Independent verification of a subtask's diff before it may be committed. Runs the verification layers, audits test integrity, and emits a PASS/FAIL verdict. No `edit`/`write` tools — its `bash` runs layers; it cannot fix what it judges.
 tools: read, grep, glob, bash
 memory: false
 blocking: true
@@ -51,9 +51,10 @@ bash scripts/verify/run.sh e2e
 bash scripts/verify/run.sh ui
 ```
 
-It prints `PASS`/`FAIL`, a one-line summary, and the **real exit code**, in five
-lines. Never run the underlying tool yourself — raw output is what makes agents
-misread "2 failed" as success and re-run the same suite five times.
+It prints `PASS`/`FAIL`, a one-line summary, and the **real exit code**, in at
+most four lines on a pass (fifteen on a failure). Never run the underlying tool
+yourself — raw output is what makes an agent misread "2 failed" as success and
+re-run the same suite five times.
 
 If `run.sh` itself looks broken, run `bash scripts/verify/run.sh --selftest`
 first and report that instead of trusting any layer result.

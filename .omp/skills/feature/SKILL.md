@@ -38,7 +38,7 @@ the next.
    CI only.
 
 `plan` and `build` are resumable: a partly ticked plan continues at the first
-unticked box, and issues are not filed twice.
+box that is neither ticked nor deferred, and issues are not filed twice.
 
 ## The only stops
 

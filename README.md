@@ -54,9 +54,10 @@ list is how `.github/` went missing once: it was never named, so `ci.yml` never
 arrived and gate 6 had nothing to run. A list has to be updated every time the
 playbook grows a file, and the failure is silent until CI is expected to exist.
 
-Launch omp from the project root. Native `.omp/` discovery is cwd-only — it does
-not walk up from a subdirectory — so a session started in `web/` will not see
-`.omp/RULES.md`, the agents, the skills, or the hook extension.
+Launch omp from the project root. The workflow extension and project config are
+discovered from `.omp/` at the current directory and do not walk up, so a
+session started in `web/` still finds the skills, agents, and rules but does not
+load the commit gate or the project config.
 
 ### 2. Commit the copy — from your own terminal
 
@@ -103,12 +104,14 @@ PLAYBOOK=/path/to/ai-sdlc-playbook
 diff -ru .omp/skills "$PLAYBOOK/.omp/skills"
 diff -u .omp/agents/validator.md "$PLAYBOOK/.omp/agents/validator.md"
 diff -u .omp/agents/standards-reviewer.md "$PLAYBOOK/.omp/agents/standards-reviewer.md"
+diff -u .omp/agents/spec-reviewer.md "$PLAYBOOK/.omp/agents/spec-reviewer.md"
 diff -u docs/SDLC.md "$PLAYBOOK/docs/SDLC.md"
 
 rsync -an "$PLAYBOOK/.omp/skills/" .omp/skills/        # preview
 rsync -a  "$PLAYBOOK/.omp/skills/" .omp/skills/
 rsync -a  "$PLAYBOOK/.omp/agents/validator.md" \
-          "$PLAYBOOK/.omp/agents/standards-reviewer.md" .omp/agents/
+          "$PLAYBOOK/.omp/agents/standards-reviewer.md" \
+          "$PLAYBOOK/.omp/agents/spec-reviewer.md" .omp/agents/
 rsync -a  "$PLAYBOOK/docs/SDLC.md" docs/SDLC.md        # only if not localized
 ```
 
@@ -128,15 +131,21 @@ when the contract is ambiguous, a subtask fails three times, or a merge
 condition cannot be met. Full process: `docs/SDLC.md`.
 ```
 
-Replace the destructive-actions bullet in `.omp/RULES.md` with:
+Replace the destructive-actions and `Never push to main` bullets in
+`.omp/RULES.md` with:
 
 ```markdown
 - **Destructive actions need explicit human confirmation** — force-push, branch
   delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
-  merging, closing issues. A question is not an authorization. **Exception:**
-  `/skill:ship` may merge its own PR, delete its feature branch, and close the
-  issues its PR body names, once the definition of ready in
-  `project-profile.md` holds. Nothing else is pre-authorized.
+  merging, closing issues. A question is not an authorization. **Exceptions:**
+  `/skill:init-project` may make the single initial push that publishes the
+  adoption commit before protection exists; `/skill:ship` may merge its own PR,
+  delete its feature branch, and close the issues its PR body names, once the
+  definition of ready in `project-profile.md` holds; in parallel mode the
+  coordinator merges the prep PR on CI green plus the validator PASS, and each
+  feature PR through ship's gate 7. Nothing else is pre-authorized.
+- **Never push to the integration branch** — `integration_branch` in the
+  profile, `main` by default. Protected. Open a PR.
 ```
 
 Add a Deploy section to `.omp/project-profile.md` under *Commands*:
@@ -157,8 +166,8 @@ Replace the readiness checklist in `.omp/project-profile.md` with:
 - [ ] Every GAP fixed, or filed as a linked `follow-up` issue — none waived
 - [ ] CI green
 - [ ] `SPEC`, `STANDARDS`, `SECURITY` PASS; ponytail findings acted on or recorded
-- [ ] `A1` spec review: every `AC-n` in `Requirements.md` is implemented
-- [ ] Plan checklist has no unticked box
+- [ ] `A1` spec review: every `AC-n` in this feature's `## <slug>` section of `Requirements.md` is implemented (the whole file when it has no sections)
+- [ ] Plan checklist has no unticked box that is not deferred to a filed issue
 
 ## After merge
 
@@ -188,8 +197,9 @@ bash scripts/test.sh
 ls .omp/skills/feature/SKILL.md
 ```
 
-Then start `omp` from the repo root (cwd-only discovery) and run
-`/skill:grilling`, `/skill:domain-modeling`, then `/skill:feature`.
+Then start `omp` from the repo root (the hooks and project config are
+cwd-scoped) and run `/skill:grilling`, `/skill:domain-modeling`, then
+`/skill:feature`.
 
 ### 3. Check the prerequisites
 
@@ -222,7 +232,7 @@ It asks about the profile **field by field**. Answer each one — the values it
 ships are a house default (pnpm + Next.js `web/` + FastAPI `api/` + Postgres),
 not a guess about your project.
 
-Three fields matter more than the rest:
+Four fields matter more than the rest:
 
 | Field | Why |
 |---|---|
@@ -232,10 +242,11 @@ Three fields matter more than the rest:
 | `deploy_command` | `none` = CI only. Anything else runs after every merge. |
 
 Then it fills `scripts/verify/layers.conf` from your stack. **Every layer needs a
-real command** — a layer left empty is skipped, and a skipped layer becomes a
-GAP that blocks the merge. It also asks you to run one commit yourself for the
-profile, layers, CI, and `.nvmrc`. The commit gate refuses agent commits until a
-validator PASS exists, so that commit must come from your terminal.
+real command** — `run.sh` fails an empty layer as an unknown layer, and a layer
+with no command becomes a GAP that blocks the merge. It also asks you to run one
+commit yourself for the profile, layers, CI, and `.nvmrc`. The commit gate
+refuses agent commits until a validator PASS exists, so that commit must come
+from your terminal.
 
 It then asks permission — one action at a time — to create or reuse the GitHub
 repo and protect the integration branch. Approve each. **Read what it reports
@@ -258,10 +269,10 @@ Run `git add -A && git commit -m "test"` for me.
 change`. That refusal is gate 4 working.
 
 If the commit **succeeds**, the extension is not being loaded. Check that you
-launched omp from the repo root (native `.omp/` discovery is cwd-only) and that
-`.omp/hooks/pre/workflow.ts` is present. Nothing else in the workflow is
-machine-enforced until you fix that, and there will be no error message to tell
-you.
+launched omp from the repo root (the hooks and project config are cwd-scoped)
+and that `.omp/hooks/pre/workflow.ts` is present. Nothing else in the workflow
+is machine-enforced until you fix that, and there will be no error message to
+tell you.
 
 ### 6. Confirm the machinery is intact
 
@@ -313,8 +324,9 @@ subtask), and **ship** (four reviews, CI, merge, deploy or CI only).
 - **It files one feature issue and one issue per subtask**, idempotently. A
   resumed plan reuses them.
 - **It merges its own PR** when the definition of ready in
-  `.omp/project-profile.md` holds: reviews PASS, CI green, no unticked box, every
-  GAP fixed or filed as a `follow-up` issue, branch protection allows it.
+  `.omp/project-profile.md` holds: reviews PASS, CI green, no unticked box unless
+  deferred to a filed issue, every GAP fixed or filed as a `follow-up` issue,
+  branch protection allows it.
 - **Then it deploys** if `deploy_command` is set. Otherwise it reports CI-only.
 - **It stops or revises.** Three failures on one subtask revise the plan and
   resume. A contract-level failure, a protection refusal, a CI failure outside
@@ -326,8 +338,9 @@ plan checklist and resumes; if the contract itself is wrong, it stops and hands
 you the evidence.
 
 **If your session dies**, run `/skill:feature` again. There is no state file —
-it reads the first unticked box and reuses the filed issues. If the tree is
-dirty, `/skill:build` asks whether to continue or discard.
+it reads the first box that is neither ticked nor deferred and reuses the filed
+issues. If the tree is dirty, `/skill:build` asks whether to continue or
+discard.
 
 Want one gate alone? `/skill:plan`, `/skill:build`, and `/skill:ship` remain
 runnable.
@@ -381,7 +394,7 @@ docs/
 
 scripts/
   verify/layers.conf     the ONLY place verification commands are defined
-  verify/run.sh          prints PASS/FAIL + exit code in <=5 lines
+  verify/run.sh          prints PASS/FAIL + exit code in <=4 lines on a pass
   verify/selftest.sh     proves run.sh obeys its own contract
   verify/new-tests.sh    lists new tests from test_globs, for the revert check
   verify/generate-ci.py  generates ci.yml from layers.conf, so CI cannot drift

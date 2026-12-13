@@ -9,8 +9,9 @@ Everything except the layer commands is fixed scaffold. If you need to change
 the job structure itself, change this script — not the generated file, which is
 overwritten.
 
-Usage: python3 scripts/verify/generate-ci.py [--check]
-       --check  exit 1 if the committed ci.yml is out of date (for CI itself)
+Usage: python3 scripts/verify/generate-ci.py [--check | --selftest]
+       --check     exit 1 if the committed ci.yml is out of date (for CI itself)
+       --selftest  assert this script's own parser and workflow builder
 """
 
 import re
@@ -42,12 +43,19 @@ def layers_in_conf(text: str) -> list[str]:
     """Layer names declared in layers.conf, in file order.
 
     Excludes the _FAILGREP / _SUMMARY sub-keys, which are modifiers on a layer
-    rather than layers of their own.
+    rather than layers of their own. An empty command is not a layer: run.sh
+    treats it as an unknown layer, so it must take the loud "not defined" path
+    here too.
     """
     found = []
-    for m in re.finditer(r"^LAYER_([A-Z0-9_]+)=", text, re.M):
+    for m in re.finditer(r"^LAYER_([A-Z0-9_]+)=(.*)$", text, re.M):
         name = m.group(1).lower()
         if name.endswith(("_failgrep", "_summary")):
+            continue
+        value = m.group(2).strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+            value = value[1:-1]
+        if not value.strip():
             continue
         if name not in found:
             found.append(name)
@@ -73,8 +81,8 @@ def build_workflow(declared: list[str], branch: str) -> str:
     steps = []
     for layer in CI_LAYERS:
         if layer not in declared:
-            # An empty layer is skipped in the workflow too, and says so loudly
-            # rather than silently passing.
+            # A layer with no command is left out of the workflow, and says so
+            # loudly rather than silently passing.
             steps.append(
                 f"      # LAYER_{layer.upper()} is not defined in layers.conf — "
                 f"this gate is not running in CI.\n"
@@ -157,7 +165,44 @@ jobs:
     )
 
 
+def selftest() -> int:
+    """Assert the parser and builder, so a regression fails loudly."""
+    try:
+        cases = [
+            ('LAYER_LINT="x"', ["lint"]),
+            ('LAYER_E2E=""', []),
+            ("LAYER_UNIT=   ", []),
+            ('LAYER_LINT=""\nLAYER_UNIT="x"', ["unit"]),
+        ]
+        for i, (text, want) in enumerate(cases, 1):
+            got = layers_in_conf(text)
+            assert got == want, f"case {i}: {text!r} -> {got!r}, wanted {want!r}"
+
+        lint_only = build_workflow(["lint"], "main")
+        assert "# LAYER_UNIT is not defined in layers.conf" in lint_only, (
+            "case 5: an undefined layer was not flagged"
+        )
+        assert "name: unit" not in lint_only, (
+            "case 5: unit emitted a step without being defined"
+        )
+
+        lint_e2e = build_workflow(["lint", "e2e"], "main")
+        assert "#      - name: e2e" in lint_e2e, "case 6: e2e was not commented out"
+        assert "\n      - name: e2e\n" not in lint_e2e, (
+            "case 6: e2e was emitted as a live step"
+        )
+    except AssertionError as exc:
+        print(f"FAIL  generate-ci selftest: {exc}", file=sys.stderr)
+        return 1
+
+    print("PASS  generate-ci selftest")
+    return 0
+
+
 def main() -> int:
+    if "--selftest" in sys.argv:
+        return selftest()
+
     if not CONF.exists():
         print(f"FAIL  layers.conf not found at {CONF}", file=sys.stderr)
         return 3

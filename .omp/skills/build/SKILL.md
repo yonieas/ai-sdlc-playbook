@@ -30,15 +30,16 @@ on disk.
 1. Read `.omp/project-profile.md`, `.omp/RULES.md`, `docs/Requirements.md`,
    `docs/Architecture.md`
 2. Read `docs/plans/<slug>.md` for the current `feat/<slug>` branch — **the
-   first unticked box is the position**. The path comes from the branch, so a
-   worktree cannot read another feature's plan; never guess a plan file
+   first box that is neither ticked nor deferred is the position**. The path
+   comes from the branch, so a worktree cannot read another feature's plan;
+   never guess a plan file
 3. `bash .omp/hooks/session-start.sh` — prints progress, the next task, and
    whether the tree is dirty. The `session_start` handler already ran it at
    session start, but re-run it if you have been working a while
 4. **Which branch are you on?** `git branch --show-current` must not be
    `integration_branch` from the profile. Work committed there bypasses the PR
    and gate 7 entirely. If you are on it, stop and create the feature branch
-   (`/skill:plan` step 8 does this) — do not commit and sort it out later. Also
+   (`/skill:plan` step 9 does this) — do not commit and sort it out later. Also
    compare against the `Branch:` line in `docs/plans/<slug>.md`; if they disagree, say
    so rather than switching, because a plan from a different branch is a
    different feature
@@ -47,7 +48,8 @@ on disk.
    subtask commit carries it. Any other uncommitted change means a previous
    session died mid-subtask — report it and ask: continue it, or discard? Never
    discard work you were not asked to touch
-6. If a PR is open, read its body for the GAP list
+6. If a PR is open, read its body for the GAP list. The plan's `## Notes`
+   `GAPs:` block is the durable copy; when the two disagree, the plan is newer
 
 Print the brief — feature, subtasks done, next subtask, open GAPs, dirty tree —
 then continue. Starting a fresh session is normal and cheap; starting one
@@ -67,7 +69,8 @@ fix is to hand it everything:
 - `docs/DESIGN.md` — if the subtask touches UI
 - **for a UI subtask, tell the implementer to load the `emil-design-eng` skill**
   — it carries the interaction and motion guidance, and it is worth far more
-  while the component is being written than in review afterwards
+  while the component is being written than in review afterwards. If the skill
+  is not installed, record that as a GAP rather than approximating the guidance
 - `docs/plans/<slug>.md` — this subtask and its blocking edges
 - `.omp/RULES.md` — invariants
 - `CONTEXT.md` — domain vocabulary
@@ -96,9 +99,10 @@ The agent definition is `.omp/agents/implementer.md`; omp discovers it from
 ### 2. Dispatch the validator
 
 Immediately after, dispatch `.omp/agents/validator.md` as `agent: "validator"`.
-It is read-only: it cannot fix what it finds, which is the point. Do not
-summarise the diff for it or tell it what you think the answer is — hand it the
-subtask and let it look.
+It has no `edit`/`write` tools, so it cannot fix what it finds, which is the
+point; its `bash` is for running layers, not editing. Do not summarise the diff
+for it or tell it what you think the answer is — hand it the subtask and let it
+look.
 
 ```json
 {
@@ -121,6 +125,10 @@ token is on disk before the orchestrator can commit.
 
 **`VERDICT: PASS`**
 - Tick the subtask's box in `docs/plans/<slug>.md`
+- Append the validator's GAPs to the plan's `## Notes` under a `GAPs:` line in
+  the same commit — a GAP that lives only in a validator report is lost when
+  the session dies. Each GAP is a plain `- ` line, never a checkbox:
+  `session-start.sh` counts top-level boxes as subtasks
 - Commit — **include `**T<n>**` in the subject** (e.g.
   `feat(checkout): **T2** checkout form`). The id is what ties the commit to the
   plan, and `bash .omp/hooks/session-start.sh --check` verifies every ticked box
@@ -171,12 +179,12 @@ gate 1.
   you something true.
 - **Never rewrite the plan checklist** to make progress look better. Tick a box
   when its subtask passed, never before.
-- **Do not start `/skill:ship`** until every box is ticked or explicitly
-  deferred.
+- **Do not start `/skill:ship`** until every box is ticked, or carries
+  `· deferred: #<issue>` at the end of its line, with that issue filed.
 
 ## When the checklist is done
 
-Report: subtasks completed, GAPs accumulated (these travel to the PR body),
-anything deferred. Then read `.omp/skills/ship/SKILL.md` and start gate 5. Do not
-wait for the user: `/skill:ship` merges and deploys under its own definition of
-ready.
+Report: subtasks completed, GAPs read from the plan's `GAPs:` block (they travel
+to the PR body), anything deferred. Then read `.omp/skills/ship/SKILL.md` and
+start gate 5. Do not wait for the user: `/skill:ship` merges and deploys under
+its own definition of ready.

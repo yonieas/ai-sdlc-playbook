@@ -10,7 +10,7 @@ of by accident.
  1  Requirements      you     grill the idea → contract (AC + non-goals)
  2  Architecture      agent   ambiguity gate, contracts, issues, checklist
  3  Implement         agent   one subtask, fresh context, test-first     ┐
- 4  Validate          agent   independent, read-only, real exit codes   │ loop
+ 4  Validate          agent   independent, cannot edit, real exit codes   │ loop
     commit                        pass → commit · fail → back to 3       ┘
  5  Review            agent   four blind reviewers, in parallel
  6  CI                agent   same commands, clean machine
@@ -56,8 +56,9 @@ place a human speaks.
 
 **Merge is machine-gated, not human-gated.** The conditions live in *Definition
 of ready* in `.omp/project-profile.md`, and `/skill:ship` checks them: four
-verdicts, CI green, no unticked box, every GAP fixed or filed, branch protection
-allows it. The agent does not waive a GAP; it fixes it or files it.
+verdicts, CI green, no unticked box unless deferred to a filed issue, every GAP
+fixed or filed, branch protection allows it. The agent does not waive a GAP; it
+fixes it or files it.
 
 Gates 3–7 are autonomous on purpose. They are mechanical, they are long, and
 pausing inside them buys very little. The merge is the only irreversible step, so
@@ -93,7 +94,7 @@ and in the spec review. The spec reviewer anchors to `Requirements.md`, not to
 the plan — so a plan that quietly drops a criterion is caught rather than
 blessed.
 
-**With parallel fan-out the spine holds one `## <feature>` section per feature.**
+**With parallel fan-out the spine holds one `## <slug>` section per feature.**
 AC numbers stay globally unique and append-only across sections, and the spec
 review is scoped to the section of the feature under review. One file keeps the
 thread resolvable — plan line, validator, spec review, and `Closes` all name the
@@ -138,12 +139,13 @@ direct push, and `session-start.sh --check` refuses to verify a plan while you
 are standing on it. The two mechanisms are separate on purpose — the first stops
 the push, the second stops the work earlier, where it is cheaper to fix.
 
-## Why the validator is separate, and read-only
+## Why the validator is separate, and cannot edit
 
 An agent that writes code and then grades it grades it generously. A validator
 subagent runs in its own context, sees only the diff and the criteria, and has
-tools `read`, `grep`, `glob`, `bash` — it **cannot edit what it judges**. That is not
-tidiness; it is what makes "independent" a fact rather than a claim.
+tools `read`, `grep`, `glob`, `bash` and no `edit`/`write`: its `bash` runs
+layers and reads the repo, not edits. So it **cannot fix what it judges**. That
+is not tidiness; it is what makes "independent" a fact rather than a claim.
 
 It is also the reason you can leave gates 3–6 alone.
 
@@ -242,7 +244,7 @@ silent failure here leaves the merge gate propped up by nothing.
 never the raw tool. Raw output is written for a terminal: one measured case ran
 3,683 tests in 24s but cost 224s of agent time, with two "failures" that were
 misread output. The wrapper prints `PASS`/`FAIL`, one summary line, and the real
-exit code in five lines.
+exit code in at most four lines on a pass (fifteen on a failure).
 
 A pass claim without a real exit code is cosplay. Here the wrapper prints it, so
 the rule enforces itself.
@@ -265,16 +267,16 @@ what is already on disk:
 | Question | Answered by |
 |---|---|
 | what is done | `git log` — one commit per subtask, naming `**T<n>**` and its `AC-n` |
-| what is next | the first unticked box in `docs/plans/<slug>.md` |
-| what is open | the PR body's GAP list |
+| what is next | the first box neither ticked nor deferred in `docs/plans/<slug>.md` |
+| what is open | the plan's `## Notes` `GAPs:` block — the PR body carries a copy |
 | how to build/run | `.omp/project-profile.md` |
 | what the words mean | `CONTEXT.md` |
 | why we chose this | `docs/adr/` |
 
 The plan file is a checklist, ticked in the same commit as its subtask. It is
 plan *and* progress in one artefact, so they cannot disagree — and a session
-that dies mid-subtask is resumable, because the first unticked box is the
-position.
+that dies mid-subtask is resumable, because the first box that is neither ticked
+nor deferred is the position.
 
 **One plan per feature branch, path derived from the branch:** branch
 `feat/<slug>` reads `docs/plans/<slug>.md`. A session still never has to work

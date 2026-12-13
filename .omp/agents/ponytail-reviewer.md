@@ -1,6 +1,6 @@
 ---
 name: ponytail-reviewer
-description: Finds what should be deleted from a diff — reinvented standard library, unneeded dependencies, speculative abstraction, dead flexibility. Read-only. Use proactively during gate 5.
+description: Finds what should be deleted from a diff — reinvented standard library, unneeded dependencies, speculative abstraction, dead flexibility. No `edit`/`write` tools. Use proactively during gate 5.
 tools: read, grep, glob, bash
 memory: false
 blocking: true

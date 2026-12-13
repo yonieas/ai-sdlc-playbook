@@ -122,12 +122,13 @@ TOTAL=$((DONE + OPEN))
 
 printf 'PLAN  %s — %s/%s subtasks done\n' "${FEATURE:-untitled}" "$DONE" "$TOTAL"
 
-if [[ "$OPEN" -eq 0 ]]; then
-  printf '      all subtasks done — run /skill:ship\n'
+NEXT="$(awk '/^- \[ \]/{ if ($0 !~ /deferred: #[0-9]+/) { sub(/^- \[ \] */, ""); print; exit } }' "$PLAN")"
+if [[ -z "$NEXT" ]]; then
+  printf '      all subtasks done or deferred — run /skill:ship\n'
   exit 0
 fi
 
-printf '  next: %s\n' "$(grep -m1 -E '^- \[ \]' "$PLAN" | sed 's/^- \[ \] *//')"
+printf '  next: %s\n' "$NEXT"
 
 # A dirty tree at session start means a previous session ended mid-subtask.
 # Say so here rather than letting the next session discover it by accident.

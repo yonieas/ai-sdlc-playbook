@@ -10,10 +10,9 @@ is not:
 |---|---|
 | `integration_branch` | `session-start.sh --check`, `/skill:plan`, `standards-reviewer`, `generate-ci.py` |
 | `commit_attribution` | `/skill:build`, `standards-reviewer`, `/skill:init-project` |
-| `source_globs`, `test_globs` | the validator and implementer agents, as prose |
+| `test_globs` | `verify/new-tests.sh` — the revert check selects test files with it |
 | `deploy_command` | `/skill:ship`, after the merge |
-| `frontend_dir`, `backend_dir`, `package_manager`, `runtime` | the agents, as context (where code goes, `pnpm` vs `npm`) |
-| `infra`, `ports` | prose only |
+| `frontend_dir`, `backend_dir`, `package_manager`, `runtime`, `infra`, `ports` | prose only — context for the agents; no script reads them |
 
 Commands are **not** read from this file. `scripts/verify/layers.conf` is the
 single source for those — gate 4 and gate 6 both read it, so they cannot drift.
@@ -24,9 +23,9 @@ Postgres are hardcoded in `scripts/verify/generate-ci.py`. If this project uses 
 different stack, change that script — the generated `.github/workflows/ci.yml` is
 overwritten every time, so editing it is wasted work.
 
-Fill this in with `/skill:init-project`. Keep it **filled**: an empty field makes
-the layer it feeds get skipped, and a skipped layer becomes a GAP that blocks
-merge.
+Fill this in with `/skill:init-project`. Keep it **filled**: an empty command
+makes `run.sh` fail as an unknown layer, and a layer with no command becomes a
+GAP that blocks merge.
 
 ---
 
@@ -52,12 +51,6 @@ runtime: node22
 ## Layout
 
 ```yaml
-# Files whose change REQUIRES verification. Used to decide which layers are
-# relevant, and to detect "source changed but no test touched" (a GAP).
-source_globs:
-  - "web/src/**"
-  - "api/app/**"
-
 # Test files. Used by the revert-check: new tests must FAIL when source changes
 # are reverted, or they are tautological.
 test_globs:
@@ -83,8 +76,9 @@ copy.** If you change one there, change it here — or better, only change
 | L5 ui | `scripts/verify/run.sh ui` | if the diff touches layout/styling |
 
 Never invoke a tool directly during verification. Always via `run.sh` — it
-prints the verdict in ≤5 lines and the real exit code. Raw tool output in
-context causes false failures and repeated runs.
+prints the verdict in at most four lines on a pass (fifteen on a failure), and
+the real exit code. Raw tool output in context causes false failures and
+repeated runs.
 
 ## Deploy
 
@@ -128,8 +122,8 @@ A PR merges only when every box is true. `/skill:ship` checks these.
 - [ ] Every GAP fixed, or filed as a linked `follow-up` issue — none waived
 - [ ] CI green
 - [ ] `SPEC`, `STANDARDS`, `SECURITY` PASS; ponytail findings acted on or recorded
-- [ ] `A1` spec review: every `AC-n` in this feature's `## <feature>` section of `Requirements.md` is implemented (the whole file when it has no sections)
-- [ ] Plan checklist has no unticked box
+- [ ] `A1` spec review: every `AC-n` in this feature's `## <slug>` section of `Requirements.md` is implemented (the whole file when it has no sections)
+- [ ] Plan checklist has no unticked box that is not deferred to a filed issue
 
 ## After merge
 

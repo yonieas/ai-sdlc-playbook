@@ -31,8 +31,10 @@ Dependencies are refused, not ordered: one blocked feature stalls the fan-out.
 Gate 1 already happened: `/skill:grilling` and `/skill:domain-modeling` ran once
 per feature in this session; do not interview again.
 
-Write one `## <feature>` section per feature into `docs/Requirements.md`. AC
+Write one `## <slug>` section per feature into `docs/Requirements.md`. AC
 numbers are globally unique, append-only, every AC keeping its `verify:` line.
+The heading is the slug because `/skill:ship` gives the spec reviewer the slug,
+and a named section that does not exist is `SPEC: FAIL`, never an empty scope.
 
 This is the freeze. No worker edits `docs/Requirements.md`, `CONTEXT.md`,
 `docs/adr/`, or `.omp/project-profile.md` — the contract and the global
@@ -82,7 +84,8 @@ need `--trust-repository`; never retry blindly.
 
 ## 7. Coordinator loop
 Disk is truth; herdr state is only a liveness probe. Poll on a bounded interval,
-never busy-loop; per feature, read the plan's first unticked box, then:
+never busy-loop; per feature, read the plan's first box that is neither ticked
+nor deferred, then:
 
 ```bash
 (cd "<worktree>" && bash .omp/hooks/session-start.sh --check)   # script resolves the project from its own path
@@ -97,6 +100,23 @@ running.
 ## 8. Merge — gate 7, one PR at a time
 The coordinator's, in fan-out order, following `.omp/skills/ship/SKILL.md` gate 7
 verbatim: GAP dispositions, body, ready, squash merge, deploy, issue closes.
+
+Look the PR up from the branch:
+
+```bash
+PR_BRANCH="feat/<slug>"
+PR="$(gh pr view "$PR_BRANCH" --json number --jq .number)"
+```
+
+Take the number from the worker report instead if it is there. Never read
+`/tmp/pr-number`, which is machine-global. Run ship's gate 7 §2 inside that
+feature's worktree with `PR_BRANCH="feat/<slug>"`: `session-start.sh --check`
+refuses on the integration branch, so the coordinator's own tree cannot pass it.
+`--delete-branch` may exit non-zero there and still have merged: the block checks
+the PR state and treats that as cleanup. Run §3 (deploy) from the primary
+checkout after switching it to the integration branch — a linked worktree cannot
+switch to a branch the primary tree holds.
+
 After each merge, bring the next PR's branch up to date by merging the
 integration branch into it — `git fetch origin && git merge origin/<integration>
 && git push` inside that worktree, then wait for checks again; this never

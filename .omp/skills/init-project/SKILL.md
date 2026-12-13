@@ -34,9 +34,9 @@ Confirm explicitly, because the answer is not obvious and silence is wrong:
   default behaviour is the opposite, so this must be stated, not implied.
 - `integration_branch` — `main` is the house default.
 - `deploy_command` — `none` means CI only; anything else runs after every merge.
-- `source_globs` and `test_globs` — **the revert check cannot run without
-  these**. Without `test_globs`, gate 4 cannot tell a test from a source file
-  and test integrity goes unverified.
+- `test_globs` — **the revert check cannot run without it**. Without
+  `test_globs`, gate 4 cannot tell a test from a source file and test
+  integrity goes unverified.
 
 Rewrite the `## What this repo is` paragraph in `.omp/RULES.md` — the copy you
 start from describes the playbook, not this project. Every agent carries that
@@ -122,9 +122,9 @@ Needed for the repo, branch protection, labels, and PRs.
 
 ### 3. Fill `layers.conf`
 
-Every layer the repo can run gets a real command. Leave a layer empty only if
-the repo genuinely has none — an empty layer is skipped, and a skipped layer
-becomes a GAP that blocks merge.
+Every layer the repo can run gets a real command. Leave a layer without a
+command only if the repo genuinely has none — `run.sh` fails an empty layer as
+an unknown layer, and a missing layer becomes a GAP that blocks merge.
 
 Verify the wrappers actually work before going further:
 
@@ -198,7 +198,7 @@ INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
 
 git rev-parse --git-dir >/dev/null 2>&1 || git init -b "$INTEGRATION_BRANCH"
 git rev-parse --verify HEAD >/dev/null 2>&1 || {
-  echo "No commit yet. Commit the adopted playbook from your terminal first (README step 1)."
+  echo "No commit yet. Commit the adopted playbook from your terminal first (README step 2)."
   exit 1
 }
 
@@ -215,7 +215,7 @@ else
 fi
 ```
 
-The push publishes the adoption commit from README step 1 and the setup commit
+The push publishes the adoption commit from README step 2 and the setup commit
 from step 4. The commit gate refuses an agent-run commit until a validator PASS
 exists, which is why both are made from the user's terminal.
 

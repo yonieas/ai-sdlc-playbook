@@ -60,6 +60,20 @@ out="$(run)"
 check "detects-complete"       "5/5 subtasks done" "$out"
 check "points-at-ship"         "run /skill:ship"         "$out"
 
+# a deferred box is not the next task, and does not block the ship message
+cat >"$REPO/docs/plans/checkout.md" <<'MD'
+# feat-checkout
+- [ ] T1  work  · deferred: #42
+- [ ] T2  polish
+MD
+out="$(run)"
+check "next-skips-deferred"    "next: T2"            "$out"
+sed -i 's/^- \[ \] T2/- [x] T2/' "$REPO/docs/plans/checkout.md"
+out="$(run)"
+check "deferred-not-blocking"  "all subtasks done or deferred" "$out"
+[[ "$out" != *"next:"* ]] && printf 'PASS  %-30s yes\n' "deferred-has-no-next" \
+  || { printf 'FAIL  %-30s printed a next task\n' "deferred-has-no-next"; FAILED=1; }
+
 # dirty tree, ignoring the branch's plan file
 printf 'x\n' >"$REPO/src.js"
 cat >"$REPO/docs/plans/checkout.md" <<'MD'
@@ -233,3 +247,5 @@ else
 fi
 
 rm -rf "$CR2" "$CR"
+
+exit "$FAILED"
