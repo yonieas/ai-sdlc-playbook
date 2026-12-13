@@ -60,8 +60,18 @@ cd "$REPO" || exit 1
 r="$(run_gate 'pnpm test')"
 [[ "$r" == "0" ]] && pass "ignores-non-commit" "$r" || fail "ignores-non-commit" "$r"
 
-r="$(run_gate 'git status --short')"
-[[ "$r" == "0" ]] && pass "ignores-git-non-commit" "$r" || fail "ignores-git-non-commit" "$r"
+# Reading and searching that only MENTION a commit must pass: a log with a
+# `--grep commit`, a diff with `-m`, a quoted search phrase, a quoted echo.
+# These are the allowances documented in commit-gate.sh (safe subcommands; a
+# reader command whose quotes hold the pair).
+for cmd in 'git log --grep commit' 'git diff -m' 'git -C . log --grep commit' \
+           'git --no-pager log --grep commit' 'git grep "git commit"' \
+           'grep -r "git commit" docs' 'echo "git commit"' 'echo "; git commit"' \
+           'git status --short'; do
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "0" ]] && pass "allows-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r" \
+    || fail "allows-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r — a mention was read as a commit"
+done
 
 # `-` is part of a word: a path or command starting `commit-` is not a commit
 r="$(run_gate 'git diff --stat .omp/hooks/commit-gate.sh')"
@@ -238,9 +248,9 @@ r="$(run_gate 'git commit -m "feat: thing"')"
 
 # --- 12. quotes around the COMMAND WORD must not hide a commit --------------
 # Stripping whole quoted segments turned `git "commit" -m x` into `git ` and
-# waved it through. Quote CHARACTERS are deleted instead, so the word is whole
-# again. Separators inside quotes no longer matter: containment does not look
-# at command positions.
+# waved it through. Quote characters are deleted for token identity instead, so
+# the word is whole again. A mention that lives ONLY inside quotes is separate
+# (see the reader allowance in commit-gate.sh); here the words are outside.
 rm -f "$REPO/.git/workflow-validator-pass"
 r="$(run_gate 'git "commit" -m x')"
 [[ "$r" == "2" ]] && pass "gates-quoted-command-word" "$r" \
@@ -314,18 +324,49 @@ for cmd in "${EVASIONS[@]}"; do
     || fail "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r"
 done
 
-# --- 15. accepted false denies, pinned so the trade-off stays visible ------
-# Containment cannot tell a commit from a command that merely names one. These
-# are refused without a verdict — the price named in commit-gate.sh's LIMIT
-# note. If one becomes allowed again, a wrapper hole probably reopened: re-read
-# that note before touching the matcher.
+# --- 15. the mention allowances must fail closed ---------------------------
+# A mention is allowed only in the shapes commit-gate.sh documents. Each case
+# here is that shape with a wrapper or a second command added: they must deny,
+# or the allowance has reopened a hole.
 rm -f "$REPO/.git/workflow-validator-pass"
-for cmd in 'git log --grep commit' 'grep -r "git commit" docs' \
-           'echo "git commit"' 'git diff -m'; do
+for cmd in 'echo "git commit" && git commit' \
+           'grep -r "git commit" . | sh' \
+           'git log --grep commit; git commit -m x' \
+           'git commit -m "mentions git commit"' \
+           'git ci -m x' \
+           "\$'git' commit -m x" \
+           'bash -c "git commit"' \
+           "sh -c 'git commit -m x'" \
+           'xargs -I{} git commit' \
+           'echo "git commit" git commit' \
+           "git -c alias.log='!git commit' log" \
+           'echo "$(git commit -m x)"' \
+           'echo $(git commit -m x)' \
+           'cat <(git commit -m x)' \
+           'echo "`git commit -m x`"' \
+           'eval ${X:-git commit -m x}' \
+           'eval "${X:-git commit -m x}"' \
+           'man -P "git commit -m x" ls > /dev/tty' \
+           'git config alias.pwn "!git commit -m bypass"' \
+           'git grep -O"git commit -m x" foo' \
+           'git grep --open-files-in-pager="git commit -m x" foo' \
+           "git fetch --upload-pack='git commit -m x' ." \
+           "git push --receive-pack='git commit -m x' ." \
+           $'echo "git commit"\ngit commit -m x' \
+           $'echo "git commit"\nsh -c \'git commit\''; do
   r="$(run_gate "$cmd")"
-  [[ "$r" == "2" ]] && pass "false-deny-$(printf '%s' "$cmd" | tr ' /="' '----')" "$r" \
-    || fail "false-deny-$(printf '%s' "$cmd" | tr ' /="' '----')" "$r — trade-off changed, re-read the gate"
+  [[ "$r" == "2" ]] && pass "no-hole-$(printf '%s' "$cmd" | tr ' /="\n' '-----')" "$r" \
+    || fail "no-hole-$(printf '%s' "$cmd" | tr ' /="\n' '-----')" "$r — an allowance became a hole"
 done
+
+# --- 16. accepted false denies, pinned so the trade-off stays visible ------
+# An UNQUOTED mention is refused: telling it apart from a wrapped commit needs
+# the wrapper grammar this gate deleted. Quote the text instead. A heredoc body
+# behaves the same way — the words are unquoted there too.
+rm -f "$REPO/.git/workflow-validator-pass"
+r="$(run_gate 'echo git commit')"
+[[ "$r" == "2" ]] && pass "false-deny-unquoted-mention" "$r" \
+  || fail "false-deny-unquoted-mention" "$r — trade-off changed, re-read the gate"
 
 if [[ $FAILED -eq 0 ]]; then
   printf 'PASS  commit-gate\n      the gate denies without a verdict and allows with one\n'

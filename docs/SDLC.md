@@ -219,7 +219,11 @@ command could commit — it names `git` and a commit indicator (`commit`,
 `--amend`, `-m`, `-F`) — unless the token matches the current diff. The test is
 containment, not a command-position match: wrappers such as `env -S "git
 commit"`, `sh -c`, `xargs`, `sudo -u`, `nice -n`, `timeout` and `stdbuf` can
-consume a commit as an option value, so no wrapper list is complete. It uses
+consume a commit as an option value, so no wrapper list is complete. Two
+fail-closed allowances keep reading commands usable: a `git` subcommand that
+cannot commit (`log`, `diff`, `status`, `grep`, …) passes, as does a mention
+that lives only inside quotes in a simple reader command (`grep -r "git
+commit"`, `echo "git commit"`). An unrecognised shape is refused. It uses
 `assistant_message`, not `agent_end`: agent-core invokes the event subscriber
 fire-and-forget, so an `agent_end` write can land after the task returns and the
 orchestrator is already committing. The validator's verdict must be the first
@@ -448,10 +452,11 @@ stop leaning on it.
   variable holding `git commit`, `eval` of such a string, `$'\x67it'`) is not
   inspected; a literal `eval "git commit …"` is, by containment. The workflow's
   skills commit through `bash`.
-  The gate is a containment test, so it also refuses commands that only mention
-  a commit — `git log --grep commit`, `grep -r "git commit" docs`, `echo "git
-  commit"`. Rewrite the command; do not widen the matcher, because every
-  exception reopens a wrapper hole.
+  Mentions pass only in two shapes: a `git` subcommand that cannot commit
+  (`git log --grep commit`, `git grep "git commit"`), or a quoted mention in a
+  simple reader command (`grep -r "git commit" docs`, `echo "git commit"`). An
+  unquoted mention is refused — quote the text. Do not widen the matcher,
+  because every new exception reopens a wrapper hole.
 - The autonomous merge needs branch protection that lets the PR author merge:
   `required_approving_review_count=0`. An org that requires approvals stops the
   run at gate 7 by design — `gh pr merge --admin` is not the workaround, because
