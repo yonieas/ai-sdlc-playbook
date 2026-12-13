@@ -60,8 +60,12 @@ cd "$REPO" || exit 1
 r="$(run_gate 'pnpm test')"
 [[ "$r" == "0" ]] && pass "ignores-non-commit" "$r" || fail "ignores-non-commit" "$r"
 
-r="$(run_gate 'echo "git commit -m fake"')"
-[[ "$r" == "0" ]] && pass "ignores-commit-in-string" "$r" || fail "ignores-commit-in-string" "$r"
+r="$(run_gate 'git status --short')"
+[[ "$r" == "0" ]] && pass "ignores-git-non-commit" "$r" || fail "ignores-git-non-commit" "$r"
+
+# `-` is part of a word: a path or command starting `commit-` is not a commit
+r="$(run_gate 'git diff --stat .omp/hooks/commit-gate.sh')"
+[[ "$r" == "0" ]] && pass "ignores-commit-named-path" "$r" || fail "ignores-commit-named-path" "$r"
 
 # --- 2. commit with NO sentinel: must DENY ----------------------------------
 printf 'const b = 2\n' >>"$CODE"
@@ -154,9 +158,8 @@ for cmd in 'git -C /tmp/repo commit -m x' 'git -c user.name=x commit -m y' \
     || fail "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r — gate never inspected this"
 done
 
-# ...but a bare subcommand mentioning "commit" must still be ignored
-r="$(run_gate 'git log --grep commit')"
-[[ "$r" == "0" ]] && pass "ignores-log-commit-arg" "$r" || fail "ignores-log-commit-arg" "$r"
+# ...but a bare subcommand mentioning "commit" is now an accepted false deny —
+# see section 15.
 
 # --- 8. empty command must not open or block anything ----------------------
 r="$(run_gate '')"
@@ -235,8 +238,9 @@ r="$(run_gate 'git commit -m "feat: thing"')"
 
 # --- 12. quotes around the COMMAND WORD must not hide a commit --------------
 # Stripping whole quoted segments turned `git "commit" -m x` into `git ` and
-# waved it through. Quote characters are now deleted instead, so the word is
-# whole again; shell separators inside quotes are still blanked.
+# waved it through. Quote CHARACTERS are deleted instead, so the word is whole
+# again. Separators inside quotes no longer matter: containment does not look
+# at command positions.
 rm -f "$REPO/.git/workflow-validator-pass"
 r="$(run_gate 'git "commit" -m x')"
 [[ "$r" == "2" ]] && pass "gates-quoted-command-word" "$r" \
@@ -246,10 +250,18 @@ r="$(run_gate "git 'co''mmit' -m x")"
 [[ "$r" == "2" ]] && pass "gates-split-quoted-command-word" "$r" \
   || fail "gates-split-quoted-command-word" "$r — quotes hide the commit again"
 
-# ...while a separator INSIDE a quoted message is still not a command boundary
-r="$(run_gate 'echo "; git commit"')"
-[[ "$r" == "0" ]] && pass "ignores-quoted-separator" "$r" \
-  || fail "ignores-quoted-separator" "$r — quoted message read as a command"
+# no -m/-F here: quote deletion is what makes this read as a commit
+r="$(run_gate 'GIT_EDITOR=true git "co""mmit"')"
+[[ "$r" == "2" ]] && pass "gates-split-word-without-flag" "$r" \
+  || fail "gates-split-word-without-flag" "$r — only the mode flags catch a split word"
+
+# a backslash inside the word still runs as git commit
+r="$(run_gate 'g\it commit -m x')"
+[[ "$r" == "2" ]] && pass "gates-escaped-git-token" "$r" \
+  || fail "gates-escaped-git-token" "$r — backslash hides the word"
+r="$(run_gate 'git comm\it')"
+[[ "$r" == "2" ]] && pass "gates-escaped-commit-token" "$r" \
+  || fail "gates-escaped-commit-token" "$r — backslash hides the word"
 
 run_sentinel "VERDICT: PASS"
 r="$(run_gate 'git "commit" -m x')"
@@ -274,6 +286,45 @@ for cmd in '! git commit -m x' 'if true; then git commit -m x; fi' \
   r="$(run_gate "$cmd")"
   [[ "$r" == "0" ]] && pass "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r" \
     || fail "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r"
+done
+
+# --- 14. wrapper evasions from issue #5 must not hide a commit -------------
+# Each wrapper consumes the commit as an option value or an argument, which the
+# old command-position matcher never inspected. The gate is a containment test
+# now, so the wrapper is irrelevant: all seven deny, then allow after a verdict.
+EVASIONS=(
+  'env -S "git commit -m x"'
+  'sh -c "git commit -m x"'
+  'xargs git commit'
+  'sudo -u root git commit -m x'
+  'nice -n 5 git commit -m x'
+  'timeout 5 git commit -m x'
+  'stdbuf -o0 git commit -m x'
+)
+for cmd in "${EVASIONS[@]}"; do
+  rm -f "$REPO/.git/workflow-validator-pass"
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "2" ]] && pass "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r" \
+    || fail "gates-$(printf '%s' "$cmd" | tr ' /=' '---')" "$r — wrapper hid the commit"
+done
+run_sentinel "VERDICT: PASS"
+for cmd in "${EVASIONS[@]}"; do
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "0" ]] && pass "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r" \
+    || fail "allows-$(printf '%s' "$cmd" | tr ' /=' '---')-after-pass" "$r"
+done
+
+# --- 15. accepted false denies, pinned so the trade-off stays visible ------
+# Containment cannot tell a commit from a command that merely names one. These
+# are refused without a verdict — the price named in commit-gate.sh's LIMIT
+# note. If one becomes allowed again, a wrapper hole probably reopened: re-read
+# that note before touching the matcher.
+rm -f "$REPO/.git/workflow-validator-pass"
+for cmd in 'git log --grep commit' 'grep -r "git commit" docs' \
+           'echo "git commit"' 'git diff -m'; do
+  r="$(run_gate "$cmd")"
+  [[ "$r" == "2" ]] && pass "false-deny-$(printf '%s' "$cmd" | tr ' /="' '----')" "$r" \
+    || fail "false-deny-$(printf '%s' "$cmd" | tr ' /="' '----')" "$r — trade-off changed, re-read the gate"
 done
 
 if [[ $FAILED -eq 0 ]]; then
