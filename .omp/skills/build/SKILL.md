@@ -143,8 +143,9 @@ token is on disk before the orchestrator can commit.
   hash written by the validator's session. If it is refused, the validator did
   not emit its verdict or the code changed after it ran. Re-run gate 4; do not
   look for a way around the hook. The gate denies any command that names `git`
-  and a commit indicator, so search commands that quote the phrase (`grep -r
-  "git commit"`) are refused too — rewrite them
+  and could commit. Searches pass when the phrase is quoted (`grep -r "git
+  commit"`) or when the `git` subcommand cannot commit (`git log --grep
+  commit`); an unquoted mention is refused — quote it
 - Move to the next unblocked subtask
 
 **`VERDICT: FAIL`**
