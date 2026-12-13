@@ -368,6 +368,38 @@ r="$(run_gate 'echo git commit')"
 [[ "$r" == "2" ]] && pass "false-deny-unquoted-mention" "$r" \
   || fail "false-deny-unquoted-mention" "$r — trade-off changed, re-read the gate"
 
+# --- 17. clean tree: nothing to commit, so no verdict is needed ------------
+# diff_hash used to hash the empty stream, yielding sha256("") — a value no
+# verdict ever holds. A clean tree therefore read as "the code changed after
+# the validator ran". It now returns nothing, and the gate checks that BEFORE
+# the sentinel.
+git -C "$REPO" add -A >/dev/null 2>&1 && git -C "$REPO" commit -qm checkpoint 2>/dev/null
+rm -f "$REPO/.git/workflow-validator-pass"
+EMPTY="$(diff_hash_from_lib)"
+[[ -z "$EMPTY" ]] && pass "empty-diff-hashes-nothing" "empty" \
+  || fail "empty-diff-hashes-nothing" "got ${EMPTY:0:12} — an empty diff still hashed"
+
+r="$(run_gate 'git commit -m x')"
+[[ "$r" == "0" ]] && pass "allows-commit-on-clean-tree" "$r" \
+  || fail "allows-commit-on-clean-tree" "$r — a clean tree was refused as a stale verdict"
+
+printf 'deadbeef\n' >"$REPO/.git/workflow-validator-pass"
+r="$(run_gate 'git commit -m x')"
+[[ "$r" == "0" ]] && pass "clean-tree-ignores-stale-sentinel" "$r" \
+  || fail "clean-tree-ignores-stale-sentinel" "$r"
+
+# a PASS on an empty diff writes no sentinel: there is nothing to certify
+rm -f "$REPO/.git/workflow-validator-pass"
+run_sentinel "VERDICT: PASS"
+[[ ! -f "$REPO/.git/workflow-validator-pass" ]] && pass "no-sentinel-for-empty-diff" "absent" \
+  || fail "no-sentinel-for-empty-diff" "a sentinel was written for an empty diff"
+
+# ...while a dirty tree without a verdict is still refused
+printf 'const tail = 1\n' >>"$CODE"
+r="$(run_gate 'git commit -m x')"
+[[ "$r" == "2" ]] && pass "still-denies-dirty-without-verdict" "$r" \
+  || fail "still-denies-dirty-without-verdict" "$r"
+
 if [[ $FAILED -eq 0 ]]; then
   printf 'PASS  commit-gate\n      the gate denies without a verdict and allows with one\n'
   exit 0

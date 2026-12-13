@@ -205,16 +205,18 @@ deny() {
   exit 2
 }
 
-[[ -f "$SENTINEL" ]] || deny "Blocked: no passing validator verdict for this change. Gate 4 must run and PASS before a subtask is committed. Spawn the validator task agent (see .omp/agents/validator.md), then commit."
-
 CURRENT="$(diff_hash)"
-RECORDED="$(tr -d '[:space:]' < "$SENTINEL" 2>/dev/null || true)"
 
+# Nothing to commit (empty diff, or markdown only): no verdict is needed, and
+# no verdict could exist for it — diff_hash returns nothing. Checked BEFORE the
+# sentinel, so a clean tree after a commit is not read as a stale verdict.
 if [[ -z "$CURRENT" ]]; then
-  # Nothing to commit (empty diff, or markdown only). Not our business to allow
-  # or deny.
   exit 0
 fi
+
+[[ -f "$SENTINEL" ]] || deny "Blocked: no passing validator verdict for this change. Gate 4 must run and PASS before a subtask is committed. Spawn the validator task agent (see .omp/agents/validator.md), then commit."
+
+RECORDED="$(tr -d '[:space:]' < "$SENTINEL" 2>/dev/null || true)"
 
 if [[ "$RECORDED" != "$CURRENT" ]]; then
   deny "Blocked: the code changed after the validator ran. The passing verdict was for hash ${RECORDED:0:12}, current diff is ${CURRENT:0:12}. Re-run gate 4 on the current tree, then commit."
