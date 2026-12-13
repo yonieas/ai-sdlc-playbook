@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# commit-gate.sh — refuses `git commit` without a passing validator verdict for
-# the CURRENT diff. Called by pre/workflow.ts on omp's `tool_call` event.
+# commit-gate.sh — refuses a command that could be a `git commit` without a
+# passing validator verdict for the CURRENT diff. Called by pre/workflow.ts on
+# omp's `tool_call` event.
 #
 # WHY: "the validator must PASS before commit" is worthless as prose — an agent
 # that skips the check looks identical to one that ran it. omp's `tool_call`
@@ -33,55 +34,39 @@ cd "$PROJECT_DIR" || exit 0
 CMD="${1:-}"
 [[ -n "$CMD" ]] || exit 0
 
-# Is this actually a git commit? Match inside the script body.
+# Could this command be a commit? Inverted containment, chosen in issue #5.
 #
-# Command position only (start, or after ; & | ( ) — so `echo "git commit"`
-# does not trip the gate, while `cd x && git commit -m y` does.
+# WHY not "find the commit at command position": a wrapper can consume the
+# command as an option value or argument before it reaches that position, and
+# the wrappers are open-ended — `env -S "git commit …"`, `sh -c "…"`,
+# `xargs git commit`, `sudo -u root …`, `nice -n 5 …`, `timeout 5 …`,
+# `stdbuf -o0 …` all escaped the old matcher. Every rule is a race against
+# shell grammar, and the loser is an agent that commits unreviewed code. So the
+# gate asks the weaker question that cannot be evaded: does the command name
+# git, and could it be committing?
 #
-# Two normalisations first, both reproduced bypasses:
-#   - the quote CHARACTERS are removed, not the text they wrap: deleting whole
-#     quoted segments turned `git "commit" -m x` into `git ` and let it pass.
-#     Shell separators inside quotes are blanked first, so a quoted MESSAGE
-#     still cannot fake a command (`echo "; git commit"` stays allowed).
-#     Fail-closed, accepted: a command whose message literally contains
-#     `git commit` is treated as a commit — denying is the safe direction,
-#     and the old matcher behaved that way too.
-#   - env assignments and no-op wrappers are stripped at every command position,
-#     so `CI=1 git commit`, `sudo git commit` and `env X=1 git commit` are
-#     inspected like the commits they are. They used to pass unvalidated.
-#     `!` and the reserved words that introduce a command (`then`, `do`, `else`,
-#     `elif`, `{`) are wrappers too, and `env` swallows its own options (with
-#     the value of `-u`/`-C`/`-S`), so `! git commit -m x`,
-#     `if true; then git commit -m x; fi` and `env -u HOME git commit -m x`
-#     are inspected rather than waved through.
+# Answer: a `git` token AND a commit indicator (`commit`, `--amend`, or a
+# `-m`/`-F` flag) anywhere in the command, in any order, wrapped or quoted or
+# not. Quote characters are deleted first, so `git "commit"` and
+# `git 'co''mmit'` read as the words bash would run.
 #
-# The flag group tolerates a flag WITH ITS VALUE (`-C <path>`, `-c k=v`). An
-# earlier version did not: `git -C . commit` was never inspected at all and the
-# gate silently waved it through. Reproduced, then fixed here.
-# The optional value may not start with `-`, which is what keeps a bare
-# subcommand (`git log commit`) from being mistaken for a commit.
-NORM=""
-REMAIN="$CMD"
-while [[ $REMAIN =~ ^([^\"\']*)\"([^\"]*)\"(.*)$ ]]; do
-  inner="${BASH_REMATCH[2]}"
-  inner="${inner//;/ }"; inner="${inner//&/ }"; inner="${inner//|/ }"
-  inner="${inner//(/_}"; inner="${inner//)/_}"
-  NORM+="${BASH_REMATCH[1]}$inner"
-  REMAIN="${BASH_REMATCH[3]}"
-done
-while [[ $REMAIN =~ ^([^\"\']*)\'([^\']*)\'(.*)$ ]]; do
-  inner="${BASH_REMATCH[2]}"
-  inner="${inner//;/ }"; inner="${inner//&/ }"; inner="${inner//|/ }"
-  inner="${inner//(/_}"; inner="${inner//)/_}"
-  NORM+="${BASH_REMATCH[1]}$inner"
-  REMAIN="${BASH_REMATCH[3]}"
-done
-NORM+="$REMAIN"
-
-NORM="$(printf '%s' "$NORM" | tr -d "\"'" \
-  | sed -E 's/(^|[;&|(])[[:space:]]*(([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*|sudo|command|exec|nohup|nice|time|!|then|do|else|elif|[{])[[:space:]]+|env([[:space:]]+--(unset|chdir|split-string)[[:space:]]+[^[:space:]]+|[[:space:]]+--(unset|chdir|split-string)(=[^[:space:]]*)?|[[:space:]]+-[i0v]*[uCS][[:space:]]+[^[:space:]]+|[[:space:]]+-[^[:space:]]+)*[[:space:]]+)*/\1/g')"
-
-printf '%s' "$NORM" | grep -qE '(^|[;&|(])[[:space:]]*git([[:space:]]+(-[^[:space:]]+|--[^[:space:]]+)([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+commit([[:space:]]|$)' || exit 0
+# LIMIT, accepted on purpose: false denies. `git log --grep commit`,
+# `git diff -m`, `grep -r "git commit" docs` and `echo "git commit"` are
+# refused like a commit. That is the price of catching every wrapper, and it is
+# recoverable: rewrite the command, or commit normally once gate 4 passed. A
+# false ALLOW is not recoverable, so the gate errs shut. The trade-off is pinned
+# by the "accepted false denies" tests in test_gate.sh — if one of them starts
+# passing as allowed, re-read this note before touching the matcher.
+# Word boundaries treat `-` as part of the word: `commit-gate.sh` and
+# `git commit-graph` are names, not commits. `git commit-tree` still trips on
+# `-m`; on its own it only writes an object and moves no ref.
+# Backslashes go too, so `g\it` and `comm\it` read as the words bash runs.
+# Residual, out of reach of a text test: ANSI-C quoting (`$'\x67it'`) and a
+# command assembled at run time — the same class as the `eval` limit in
+# docs/SDLC.md.
+TEXT="${CMD//\\/}"; TEXT="${TEXT//\"/}"; TEXT="${TEXT//\'/}"
+printf '%s' "$TEXT" | grep -qE '(^|[^[:alnum:]_-])git([^[:alnum:]_-]|$)' || exit 0
+printf '%s' "$TEXT" | grep -qE '(^|[^[:alnum:]_-])(commit|--amend|-m|-F)([^[:alnum:]_-]|$)' || exit 0
 
 git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 

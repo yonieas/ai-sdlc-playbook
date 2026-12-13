@@ -214,8 +214,12 @@ from looking like progress.
 
 **Commit gate.** The workflow extension's `assistant_message` handler, matched
 to the `validator` task agent, writes a token recording the hash of the
-validated diff. Its `tool_call` handler refuses the `bash` call that would run
-`git commit` unless the token matches the current diff. It uses
+validated diff. Its `tool_call` handler refuses the `bash` call when the
+command could commit — it names `git` and a commit indicator (`commit`,
+`--amend`, `-m`, `-F`) — unless the token matches the current diff. The test is
+containment, not a command-position match: wrappers such as `env -S "git
+commit"`, `sh -c`, `xargs`, `sudo -u`, `nice -n`, `timeout` and `stdbuf` can
+consume a commit as an option value, so no wrapper list is complete. It uses
 `assistant_message`, not `agent_end`: agent-core invokes the event subscriber
 fire-and-forget, so an `agent_end` write can land after the task returns and the
 orchestrator is already committing. The validator's verdict must be the first
@@ -440,8 +444,14 @@ stop leaning on it.
   `tool_call`, and `assistant_message` is harness behaviour these tests cannot reach —
   verify it once, by making a real commit with no token and watching it be
   refused.
-- The commit gate matches the `bash` tool. A `git commit` run through `eval` or
-  a custom tool is not inspected. The workflow's skills commit through `bash`.
+- The commit gate matches the `bash` tool. A command assembled at run time (a
+  variable holding `git commit`, `eval` of such a string, `$'\x67it'`) is not
+  inspected; a literal `eval "git commit …"` is, by containment. The workflow's
+  skills commit through `bash`.
+  The gate is a containment test, so it also refuses commands that only mention
+  a commit — `git log --grep commit`, `grep -r "git commit" docs`, `echo "git
+  commit"`. Rewrite the command; do not widen the matcher, because every
+  exception reopens a wrapper hole.
 - The autonomous merge needs branch protection that lets the PR author merge:
   `required_approving_review_count=0`. An org that requires approvals stops the
   run at gate 7 by design — `gh pr merge --admin` is not the workaround, because
