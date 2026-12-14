@@ -284,6 +284,13 @@ git -C "$CR3" checkout -q -b feat/three
 printf '# feature-three\n- [x] **T1** not actually done\n' >"$CR3/docs/plans/three.md"
 git -C "$CR3" add -A; git -C "$CR3" commit -qm 'docs: start feature three'
 
+# A stale LOCAL release branch must not win over origin: the feature was cut
+# from the remote tip, so the range must start there. Reset the local branch
+# below feature two and point the remote-tracking ref at the true tip.
+RELEASE_TIP="$(git -C "$CR3" rev-parse release/1.0.0)"
+git -C "$CR3" branch -f release/1.0.0 main
+git -C "$CR3" update-ref refs/remotes/origin/release/1.0.0 "$RELEASE_TIP"
+
 rcheck3() { (cd "$CR3" && OMP_PROJECT_DIR="$CR3" bash "$HOOK" --check 2>&1); }
 out="$(rcheck3)"; code=$?
 [[ "$code" == "1" && "$out" == *"T1"* ]] \

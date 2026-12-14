@@ -62,9 +62,12 @@ if [[ "${1:-}" == "--check" ]]; then
   # tick for free. That was a real bug: the check passed on a tick with no
   # commit behind it. Scoped this way, the range also empties itself on merge —
   # correct, since those commits are now part of the base branch.
+  # Prefer the remote-tracking ref: a feature is cut from origin/<base>, so a
+  # stale local branch would widen the range and let a previous feature's
+  # `**T1**` satisfy this one. Local is the fallback for a repo with no remote.
   BASE_BRANCH="${RELEASE_BRANCH:-$INTEGRATION_BRANCH}"
   BASE=""
-  for cand in "$BASE_BRANCH" "origin/$BASE_BRANCH"; do
+  for cand in "origin/$BASE_BRANCH" "$BASE_BRANCH"; do
     if git rev-parse --verify --quiet "$cand^{commit}" >/dev/null 2>&1; then BASE="$cand"; break; fi
   done
   [[ -n "$BASE" ]] || {
