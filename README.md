@@ -109,6 +109,7 @@ diff -u docs/SDLC.md "$PLAYBOOK/docs/SDLC.md"
 
 rsync -an "$PLAYBOOK/.omp/skills/" .omp/skills/        # preview
 rsync -a  "$PLAYBOOK/.omp/skills/" .omp/skills/
+rsync -a  "$PLAYBOOK/.omp/context-budget.yml" .omp/
 rsync -a  "$PLAYBOOK/.omp/agents/validator.md" \
           "$PLAYBOOK/.omp/agents/standards-reviewer.md" \
           "$PLAYBOOK/.omp/agents/spec-reviewer.md" .omp/agents/
@@ -332,6 +333,15 @@ subtask), and **ship** (four reviews, CI, merge, deploy or CI only).
   resume. A contract-level failure, a protection refusal, a CI failure outside
   the diff, or a failed deploy stops the run.
 
+**Context budget.** `/skill:feature` keeps every gate in one window. For a 20%
+cap on the orchestrator, run `/skill:plan` and tell it the build session is
+budgeted (it stops after the plan), then start a fresh session and run
+`/skill:build`:
+
+```bash
+omp --config .omp/context-budget.yml
+```
+
 **A three-failure stop is not a bug.** Three consecutive failures on one subtask
 means the plan is wrong, not the attempt. If the contract holds, it revises the
 plan checklist and resumes; if the contract itself is wrong, it stops and hands
@@ -380,6 +390,7 @@ each layer's real exit code. The PR body keeps that record after the merge, and
 .omp/
   RULES.md               invariants + pointers, sticky; carried on every request
   config.yml             project settings (skill commands)
+  context-budget.yml     opt-in 20% orchestrator cap, launched with --config
   project-profile.md     the stack seam — commands, ports, globs, conventions
   skills/                feature · init-project · parallel · plan · build · ship
   agents/                implementer · validator · spec/standards/security/ponytail-reviewer

@@ -22,13 +22,26 @@ context and hand back a short report, so your window stays a scheduler's window.
 
 You hold only: the subtask list, the verdicts, and the GAP list.
 
+## Context budget
+
+**Stay under 20% of your window.**
+
+- **The contract is not yours to read.** `docs/Requirements.md` and
+  `docs/Architecture.md` go to the implementer and the reviewers. Your plan
+  lines carry the `AC-n` ids; hand those over instead of re-reading the
+  criteria.
+- **A compaction summary ends this session.** When one appears, finish the
+  current subtask, commit, and stop with the position. Rerun `/skill:build`.
+- **The hard cap is opt-in.** `omp --config .omp/context-budget.yml` sets a 20%
+  maintenance threshold and exempts the implementer and reviewer agents at 90%,
+  so the cap lands on the scheduler, not on the work.
+
 ## Resume first
 
 Before anything, work out where you are. There is no state file — the answer is
 on disk.
 
-1. Read `.omp/project-profile.md`, `.omp/RULES.md`, `docs/Requirements.md`,
-   `docs/Architecture.md`
+1. Read `.omp/project-profile.md` and `.omp/RULES.md`
 2. Read `docs/plans/<slug>.md` for the current `feat/<slug>` branch — **the
    first box that is neither ticked nor deferred is the position**. The path
    comes from the branch, so a worktree cannot read another feature's plan;

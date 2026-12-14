@@ -63,6 +63,11 @@ herdr agent start w-<short> --kind omp --pane <pane-id>
 Base on `origin/<integration>`, not the local ref: the merge is a remote event,
 so the local integration branch is stale until fetched.
 
+Do not pass `--config .omp/context-budget.yml` here. The worker runs
+`/skill:plan` first, and that gate reads the contract in full — the one read the
+20% cap must not compact mid-way. The cap belongs to a build-only session; a
+parallel worker keeps the host default and restarts fresh on a budget stop (§7).
+
 Take the pane id from the JSON response. Never create a 4th when one parks — no
 backfill in this version. A failed create after the human verified the repo may
 need `--trust-repository`; never retry blindly.
@@ -96,6 +101,22 @@ gh pr checks <n>
 Use `herdr agent get` / `agent read` only to detect a blocked or dead pane. A
 stopped worker is PARKED: record the reason, keep its worktree, keep the rest
 running.
+
+A stop caused by the context budget is the one restart, not a park. A stopped
+worker is still an idle omp process, and `herdr agent start` needs a shell at its
+interactive prompt: end that process first, then start a capped agent for the
+remaining work. Tell it where it is — `/skill:build` while the plan has an
+unticked box, `/skill:ship` gates 5–6 once the checklist is done — not the full
+§6 brief, which would re-plan a plan that already exists:
+
+```bash
+herdr agent start w-<short> --kind omp --pane <pane-id> -- \
+  --config "<worktree>/.omp/context-budget.yml"
+```
+
+This session is post-plan, so the cap is safe here: it reads the plan, not the
+contract. Never `omp -c`, `--resume`, or `--restore` it: they bring the old
+context back and defeat the restart. The plan holds the position.
 
 ## 8. Merge — gate 7, one PR at a time
 The coordinator's, in fan-out order, following `.omp/skills/ship/SKILL.md` gate 7
@@ -135,3 +156,5 @@ worker commit touching the contract files (`docs/Requirements.md`, `CONTEXT.md`,
 - Never `--admin`, never a direct push, never merge on red or pending.
 - Keep focus in the coordinator pane (`--no-focus`).
 - The default single-feature path (`/skill:feature`) is unchanged.
+- A budget stop restarts fresh from the plan; every other stop keeps §7's park
+  rule.

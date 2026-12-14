@@ -285,5 +285,9 @@ Then read `.omp/skills/build/SKILL.md` and start gate 3. Do not ask for approval
 of the plan. The ambiguity gate is where a wrong plan is caught now; a second
 human checkpoint here is the cost this workflow removes.
 
+If the prompt says the build session is budgeted (`.omp/context-budget.yml`),
+stop here instead: report the plan path and subtasks. The next session runs
+`/skill:build` with the overlay, and the plan is the position.
+
 If this is a resumed feature (step 7), skip the printing and continue to
 `/skill:build`.
