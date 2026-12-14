@@ -1,6 +1,6 @@
 ---
 name: feature
-description: One entry point after grilling — plan, file issues, build, review, merge, deploy. Runs gates 2-7 without a human checkpoint.
+description: One entry point after grilling — plan, file issues, build, review, merge into the release branch (or the integration branch when none is set). Runs gates 2-7 without a human checkpoint; promotion and deploy are separate.
 hide: true
 ---
 
@@ -39,8 +39,13 @@ the plan is the position, and the remaining gates need no human.
    architecture, GitHub issues, checklist, branch.
 2. `.omp/skills/build/SKILL.md` — gates 3-4: implement, validate, commit, per
    subtask.
-3. `.omp/skills/ship/SKILL.md` — gates 5-7: four reviews, CI, merge, deploy or
-   CI only.
+3. `.omp/skills/ship/SKILL.md` — gates 5-7: four reviews, CI, merge into the
+   release branch (or the integration branch when no release branch is set).
+
+With `release_branch` set, this command ends at that merge: no deploy. The
+release branch is promoted to the integration branch by `/skill:release`, and
+only when you command it. That is the one merge the pipeline does not decide for
+you.
 
 `plan` and `build` are resumable: a partly ticked plan continues at the first
 box that is neither ticked nor deferred, and issues are not filed twice.
@@ -58,7 +63,7 @@ Stop and report when one of these happens:
 - a review FAIL cannot be fixed inside the frozen contract
 - CI is red for a reason outside the diff — reproduce it and report
 - branch protection refuses the merge
-- the deploy command exits non-zero
+- the deploy command exits non-zero (when no release branch is configured)
 
 Every other decision is made by the gates. Do not ask "shall I proceed?" between
 gates; that is the checkpoint this command removes.
@@ -66,4 +71,5 @@ gates; that is the checkpoint this command removes.
 ## Report
 
 One block at the end: feature, branch, PR, merge commit, issues closed, GAP
-dispositions, layer results with exit codes, and deploy or CI-only.
+dispositions, layer results with exit codes, and where the work landed. With a
+release branch, say that deployment waits for `/skill:release`.

@@ -42,20 +42,20 @@ Before anything, work out where you are. There is no state file — the answer i
 on disk.
 
 1. Read `.omp/project-profile.md` and `.omp/RULES.md`
-2. Read `docs/plans/<slug>.md` for the current `feat/<slug>` branch — **the
-   first box that is neither ticked nor deferred is the position**. The path
-   comes from the branch, so a worktree cannot read another feature's plan;
+2. Read `docs/plans/<slug>.md` for the current `feat|fix|chore/<slug>` branch
+   — **the first box that is neither ticked nor deferred is the position**. The
+   path comes from the branch, so a worktree cannot read another feature's plan;
    never guess a plan file
 3. `bash .omp/hooks/session-start.sh` — prints progress, the next task, and
    whether the tree is dirty. The `session_start` handler already ran it at
    session start, but re-run it if you have been working a while
 4. **Which branch are you on?** `git branch --show-current` must not be
-   `integration_branch` from the profile. Work committed there bypasses the PR
-   and gate 7 entirely. If you are on it, stop and create the feature branch
-   (`/skill:plan` step 9 does this) — do not commit and sort it out later. Also
-   compare against the `Branch:` line in `docs/plans/<slug>.md`; if they disagree, say
-   so rather than switching, because a plan from a different branch is a
-   different feature
+   `integration_branch` or `release_branch` from the profile. Work committed
+   there bypasses the PR and gate 7 entirely. If you are on either, stop and
+   create the change branch (`/skill:plan` step 9 does this) — do not commit and
+   sort it out later. Also compare against the `Branch:` line in
+   `docs/plans/<slug>.md`; if they disagree, say so rather than switching,
+   because a plan from a different branch is a different feature
 5. `git status` — is the tree dirty? An untracked `docs/plans/<slug>.md` on a
    fresh plan is expected, not dirt: the plan gate writes it and the first
    subtask commit carries it. Any other uncommitted change means a previous
@@ -202,5 +202,6 @@ gate 1.
 
 Report: subtasks completed, GAPs read from the plan's `GAPs:` block (they travel
 to the PR body), anything deferred. Then read `.omp/skills/ship/SKILL.md` and
-start gate 5. Do not wait for the user: `/skill:ship` merges and deploys under
-its own definition of ready.
+start gate 5. Do not wait for the user: `/skill:ship` merges into the base branch
+under its own definition of ready. With a `release_branch`, that is the end of
+the feature; deployment happens when `/skill:release` promotes the release.

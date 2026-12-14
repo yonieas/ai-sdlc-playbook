@@ -107,6 +107,15 @@ out="$(run)"
   || { printf 'FAIL  %-30s out=%q\n' "non-feature-branch-is-silent" "$out"; FAILED=1; }
 git -C "$REPO" checkout -q feat/checkout
 
+# fix/ and chore/ share the slug space, so they resolve the same plan path
+git -C "$REPO" checkout -q -b fix/checkout
+out="$(run)"
+check "fix-branch-plan-path"   "1/1 subtasks done" "$out"
+git -C "$REPO" checkout -q -b chore/checkout
+out="$(run)"
+check "chore-branch-plan-path" "1/1 subtasks done" "$out"
+git -C "$REPO" checkout -q feat/checkout
+
 # --- --check: a ticked box must have a commit naming it --------------------
 # The fixture needs a real integration branch AND a feature branch: the check is
 # scoped to <integration_branch>..HEAD and refuses to run on the integration
@@ -246,6 +255,56 @@ else
   printf 'FAIL  %-30s code=%s out=%q\n' "check-main-still-passes-same-tree" "$code" "$out"; FAILED=1
 fi
 
-rm -rf "$CR2" "$CR"
+# --- release flow: ticks scope to release_branch, not to main --------------
+# With a release branch configured, a feature is cut from it. A previous
+# feature's **T1** is already IN the release branch, so the range must start
+# there; measured from main it would hand this feature a free tick.
+CR3="$(mktemp -d)"; git -C "$CR3" init -q -b main
+git -C "$CR3" config user.email t@t.t; git -C "$CR3" config user.name t
+mkdir -p "$CR3/docs/plans" "$CR3/.omp"
+printf 'integration_branch: main\nrelease_branch: release/1.0.0\n' >"$CR3/.omp/project-profile.md"
+printf 'x\n' >"$CR3/base.js"; git -C "$CR3" add -A; git -C "$CR3" commit -qm 'chore: base'
+
+# main gets feature one; release/1.0.0 is cut from it and gets feature two
+git -C "$CR3" checkout -q -b feat/one
+printf 'one\n' >"$CR3/one.js"; git -C "$CR3" add -A
+git -C "$CR3" commit -qm 'feat(one): **T1** feature one'
+git -C "$CR3" checkout -q main
+git -C "$CR3" merge -q --no-ff feat/one -m 'Merge feat/one'
+git -C "$CR3" branch release/1.0.0 main
+git -C "$CR3" checkout -q release/1.0.0
+git -C "$CR3" checkout -q -b feat/two
+printf 'two\n' >"$CR3/two.js"; git -C "$CR3" add -A
+git -C "$CR3" commit -qm 'feat(two): **T1** feature two'
+git -C "$CR3" checkout -q release/1.0.0
+git -C "$CR3" merge -q --no-ff feat/two -m 'Merge feat/two'
+
+# feature three starts from the release branch and ticks T1 with no commit
+git -C "$CR3" checkout -q -b feat/three
+printf '# feature-three\n- [x] **T1** not actually done\n' >"$CR3/docs/plans/three.md"
+git -C "$CR3" add -A; git -C "$CR3" commit -qm 'docs: start feature three'
+
+rcheck3() { (cd "$CR3" && OMP_PROJECT_DIR="$CR3" bash "$HOOK" --check 2>&1); }
+out="$(rcheck3)"; code=$?
+[[ "$code" == "1" && "$out" == *"T1"* ]] \
+  && printf 'PASS  %-30s %s\n' "check-release-scopes-tick" "release T1 not borrowed" \
+  || { printf 'FAIL  %-30s code=%s out=%q\n' "check-release-scopes-tick" "$code" "$out"; FAILED=1; }
+
+# a tick earned on this branch still passes
+printf 'three\n' >"$CR3/three.js"; git -C "$CR3" add -A
+git -C "$CR3" commit -qm 'feat(three): **T1** now really do it'
+out="$(rcheck3)"; code=$?
+[[ "$code" == "0" && "$out" == *"PASS"* ]] \
+  && printf 'PASS  %-30s %s\n' "check-release-earned-tick" "exit 0" \
+  || { printf 'FAIL  %-30s code=%s out=%q\n' "check-release-earned-tick" "$code" "$out"; FAILED=1; }
+
+# the release branch is a merge target, not a work branch
+git -C "$CR3" checkout -q release/1.0.0
+out="$(rcheck3)"; code=$?
+[[ "$code" == "1" && "$out" == *"ON release/1.0.0"* ]] \
+  && printf 'PASS  %-30s %s\n' "check-refuses-on-release" "exit 1" \
+  || { printf 'FAIL  %-30s code=%s out=%q\n' "check-refuses-on-release" "$code" "$out"; FAILED=1; }
+
+rm -rf "$CR3" "$CR2" "$CR"
 
 exit "$FAILED"

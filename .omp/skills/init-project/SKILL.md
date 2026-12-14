@@ -1,6 +1,6 @@
 ---
 name: init-project
-description: First-time setup for a repo using this workflow — fill the profile, protect the integration branch, create labels, generate CI. Run once per repo. Idempotent.
+description: First-time setup for a repo using this workflow — fill the profile, protect the integration and release branches, create labels, generate CI. Run once per repo. Idempotent.
 hide: true
 ---
 
@@ -33,7 +33,12 @@ Confirm explicitly, because the answer is not obvious and silence is wrong:
 - `commit_attribution` — `none` means no AI trailer on commits. The agent's own
   default behaviour is the opposite, so this must be stated, not implied.
 - `integration_branch` — `main` is the house default.
-- `deploy_command` — `none` means CI only; anything else runs after every merge.
+- `release_branch` — suggest `release/0.1.0`: `feat|fix|chore`
+  branches merge into it first, and `/skill:release` promotes it to the
+  integration branch and deploys, only on your command. Empty means main-only:
+  `/skill:ship` deploys after every merge.
+- `deploy_command` — `none` means CI only; with a release branch this runs at
+  promotion; without one, after every merge.
 - `test_globs` — **the revert check cannot run without it**. Without
   `test_globs`, gate 4 cannot tell a test from a source file and test
   integrity goes unverified.
@@ -48,11 +53,11 @@ pipeline.
 Check each item, then offer the install command — do not assume, and report what
 was already there.
 
-**omp skill commands.** The workflow's six skills are invoked as
+**omp skill commands.** The workflow's seven skills are invoked as
 `/skill:feature`, `/skill:plan`, `/skill:build`, `/skill:ship`,
-`/skill:init-project`, and `/skill:parallel`. `/skill:parallel` is optional and
-only for repos that run herdr: it needs `HERDR_ENV=1` and the global herdr
-skill, so a missing herdr is not an install failure. Check:
+`/skill:release`, `/skill:init-project`, and `/skill:parallel`. `/skill:parallel`
+is optional and only for repos that run herdr: it needs `HERDR_ENV=1` and the
+global herdr skill, so a missing herdr is not an install failure. Check:
 
 ```bash
 omp config get skills.enableSkillCommands   # must print true
@@ -219,16 +224,32 @@ The push publishes the adoption commit from README step 2 and the setup commit
 from step 4. The commit gate refuses an agent-run commit until a validator PASS
 exists, which is why both are made from the user's terminal.
 
-Then protect `$INTEGRATION_BRANCH` — this is the machine enforcement for the
-autonomous merge, and it is the reason this step is automated rather than left to
-a checklist.
+Create the release branch when the profile names one. Branch creation is not a
+commit, so it is allowed before protection exists; the release branch starts at
+the integration branch and is pushed once:
+
+```bash
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+if [[ -n "$RELEASE_BRANCH" ]]; then
+  git show-ref --verify --quiet "refs/heads/$RELEASE_BRANCH" \
+    || git switch -c "$RELEASE_BRANCH" "$INTEGRATION_BRANCH"
+  git push -u origin "$RELEASE_BRANCH"
+  git switch "$INTEGRATION_BRANCH"
+fi
+```
+
+Then protect `$INTEGRATION_BRANCH` and, when set, `$RELEASE_BRANCH` — this is the
+machine enforcement for the autonomous merge, and it is the reason this step is
+automated rather than left to a checklist.
 `gh api` substitutes `{owner}` and `{repo}` (not `:owner`/`:repo`), and `-F`
 sends correct types:
 
 ```bash
-gh api -X PUT "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection" \
-  -F "enforce_admins=true" \
-  -F "required_pull_request_reviews[required_approving_review_count]=0"
+for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
+  gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" \
+    -F "enforce_admins=true" \
+    -F "required_pull_request_reviews[required_approving_review_count]=0"
+done
 ```
 
 **Do not put a status check in that call yet.** The required context must match a
@@ -237,18 +258,24 @@ check name GitHub has actually seen, and the exact string — job name, or
 not fail loudly: it blocks every merge forever, or gets bypassed with admin and
 turns the merge gate into fiction. Both are worse than an empty list.
 
-Add the check once the first PR has run CI, when the real name is observable:
+Add the check once the first PR has run CI, when the real name is observable —
+to both branches, because feature PRs are tested against the release branch and
+the promotion PR against the integration branch:
 
 ```bash
 gh pr checks --json name --jq '.[].name'          # the real context string
-gh api -X PATCH "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection/required_status_checks" \
-  -F "strict=true" -f "contexts[]=<the name printed above>"
+for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
+  gh api -X PATCH "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" \
+    -F "strict=true" -f "contexts[]=<the name printed above>"
+done
 ```
 
 Confirm the protection took, rather than trusting the command:
 
 ```bash
-gh api "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection" --jq '.enforce_admins, .required_pull_request_reviews'
+for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
+  gh api "repos/{owner}/{repo}/branches/$B/protection" --jq '.enforce_admins, .required_pull_request_reviews'
+done
 ```
 
 If it did not apply — a free plan, a private repo on an org without the feature,
@@ -277,8 +304,8 @@ is worse than an empty one, because it will be believed.
 
 Print exactly:
 
-- profile fields confirmed, and any left at default — including `deploy_command`
-  (`none` = CI only)
+- profile fields confirmed, and any left at default — including `release_branch`
+  (empty = main-only) and `deploy_command` (`none` = CI only)
 - tooling: what was already installed, what you installed, what is still missing
   — including `skills.enableSkillCommands`, `grilling`, `domain-modeling`,
   `create-design-md`, `emil-design-eng`, Playwright (Node for L4, Python for
@@ -286,9 +313,12 @@ Print exactly:
 - `run.sh --selftest` result, with its exit code
 - setup commit: made from the user's terminal, and the tree clean for the paths
   in step 4
-- branch protection: applied, or **why not** — and state explicitly that the
-  required status check is **deferred until the first PR**, with the command to
-  add it, if protection was not applied without it
+- release branch: created and pushed when `release_branch` is set, or "main-only"
+  when it is empty
+- branch protection: applied to the integration branch and, when set, the release
+  branch — or **why not** — and state explicitly that the required status check
+  is **deferred until the first PR**, with the command to add it, if protection
+  was not applied without it
 - CI: what `generate-ci.py --check` reported, whether an existing `ci.yml` was
   renamed or merged, and whether the scaffold was adapted for a non-pnpm stack
 - the commands to run next: `/skill:grilling` and `/skill:domain-modeling`, then

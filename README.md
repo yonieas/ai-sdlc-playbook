@@ -2,7 +2,7 @@
 
 An agentic software-development workflow for **Oh My Pi** (omp): seven gates,
 one of them yours, and the machinery that carries the other six from the
-interview to a merged, deployed change.
+interview to a reviewed merge.
 
 This repo is the **source** of that workflow. It is not a project you run the
 pipeline in. To use it, copy it into the project repo you want the pipeline to
@@ -10,7 +10,10 @@ run in; the files land at that project's root. Process and rationale:
 **`docs/SDLC.md`** — read that first.
 
 One human step per feature: the interview. After that the agent plans, files
-GitHub issues, builds, reviews, merges, and deploys — or reports CI-only.
+GitHub issues, builds, reviews, and merges into a release branch. Promoting that
+release to `main` — and deploying — is one explicit go-ahead per release, not
+per feature. Set `release_branch` empty to merge straight into `main` and deploy
+after each feature instead.
 
 ---
 
@@ -127,12 +130,15 @@ Replace the `## Process` section in `.omp/RULES.md` with:
 
 Seven gates, one of them human: requirements (grilling) → architecture + GitHub
 issues → implement → validate → commit, looping per subtask → 4-agent review →
-CI → merge → deploy or CI only. The human answers at grilling, and stops only
-when the contract is ambiguous, a subtask fails three times, or a merge
-condition cannot be met. Full process: `docs/SDLC.md`.
+CI → merge → deploy or CI only. With `release_branch` set, gate 7 merges into
+that branch and `/skill:release` promotes it to the integration branch and
+deploys, only when the human commands the promotion. The human answers at
+grilling, and stops only when the contract is ambiguous, a subtask fails three
+times, a merge condition cannot be met, or a promotion is waiting for an
+explicit command. Full process: `docs/SDLC.md`.
 ```
 
-Replace the destructive-actions and `Never push to main` bullets in
+Replace the destructive-actions and no-direct-push bullets in
 `.omp/RULES.md` with:
 
 ```markdown
@@ -140,14 +146,26 @@ Replace the destructive-actions and `Never push to main` bullets in
   delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
   merging, closing issues. A question is not an authorization. **Exceptions:**
   `/skill:init-project` may make the single initial push that publishes the
-  adoption commit before protection exists; `/skill:ship` may merge its own PR,
-  delete its feature branch, and close the issues its PR body names, once the
-  definition of ready in `project-profile.md` holds; in parallel mode the
-  coordinator merges the prep PR on CI green plus the validator PASS, and each
-  feature PR through ship's gate 7. Nothing else is pre-authorized.
-- **Never push to the integration branch** — `integration_branch` in the
-  profile, `main` by default. Protected. Open a PR.
+  adoption commit and create and push the configured release branch, before
+  protection exists; `/skill:ship` may merge its own PR
+  into `release_branch` (or `integration_branch` when it is empty) and close the
+  issues its PR body names, once the definition of ready in
+  `project-profile.md` holds; `/skill:release` may merge the release branch into
+  the integration branch and deploy only when the human's command authorized
+  that promotion; in parallel mode the coordinator merges the prep PR on CI
+  green plus the validator PASS, and each feature PR through ship's gate 7.
+  Nothing else is pre-authorized.
+- **A merged change branch is deleted** — `gh pr merge --delete-branch`, or
+  `git push origin --delete <branch>` after the fact. This covers a feature
+  branch at its merge; the release branch is kept at promotion because it is the
+  current release line. The merge authorization covers the deletion.
+- **Never push to the integration branch or the release branch** —
+  `integration_branch` and `release_branch` in the profile (`main` and empty by
+  default). Protected when set. Open a PR.
 ```
+
+Add `release_branch` to the `## Repo` block of `.omp/project-profile.md` — a
+name such as `release/0.1.0` for the release-first flow, or empty for main-only.
 
 Add a Deploy section to `.omp/project-profile.md` under *Commands*:
 
@@ -156,6 +174,7 @@ Add a Deploy section to `.omp/project-profile.md` under *Commands*:
 
 ```yaml
 # Run after a merge, from the repo root. `none` = CI only, no deploy step.
+# With `release_branch` set, it runs at promotion, not at the feature merge.
 deploy_command: none
 ```
 ````
@@ -172,7 +191,8 @@ Replace the readiness checklist in `.omp/project-profile.md` with:
 
 ## After merge
 
-- [ ] `deploy_command` exited 0, or is `none` (CI only)
+- [ ] `deploy_command` exited 0, or is `none` (CI only). With a `release_branch`,
+      this is checked at promotion (`/skill:release`), not at the feature merge.
 ```
 
 **4. Commit from your own terminal.** The commit gate refuses agent commits
@@ -185,9 +205,20 @@ git commit -m "chore(workflow): adopt autonomous feature flow"
 
 **5. Open the PR against the integration branch.**
 
+If the profile sets `release_branch`, create and push it first — an adopter that
+skips this leaves `/skill:plan` with no base to cut from:
+
 ```bash
-git push -u origin chore/adopt-feature-flow
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+if [[ -n "$RELEASE_BRANCH" ]]; then
+  git show-ref --verify --quiet "refs/heads/$RELEASE_BRANCH" \
+    || git switch -c "$RELEASE_BRANCH" "$INTEGRATION_BRANCH"
+  git push -u origin "$RELEASE_BRANCH"
+  git switch chore/adopt-feature-flow
+fi
+git push -u origin chore/adopt-feature-flow
 gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
 ```
 
@@ -233,14 +264,15 @@ It asks about the profile **field by field**. Answer each one — the values it
 ships are a house default (pnpm + Next.js `web/` + FastAPI `api/` + Postgres),
 not a guess about your project.
 
-Four fields matter more than the rest:
+Five fields matter more than the rest:
 
 | Field | Why |
 |---|---|
 | `test_globs` | gate 4's revert check cannot tell a test from a source file without it, and silently stops verifying test integrity |
 | `commit_attribution` | `none` = no AI trailer. The agent's own default is the opposite, so silence here produces the wrong commit |
-| `integration_branch` | `main` is the default; PRs target this |
-| `deploy_command` | `none` = CI only. Anything else runs after every merge. |
+| `integration_branch` | `main` is the default; the release branch merges here |
+| `release_branch` | `release/<semver>` so changes land there first, or empty to target `integration_branch` directly |
+| `deploy_command` | `none` = CI only. Anything else runs at promotion, or after every merge when there is no release branch. |
 
 Then it fills `scripts/verify/layers.conf` from your stack. **Every layer needs a
 real command** — `run.sh` fails an empty layer as an unknown layer, and a layer
@@ -291,7 +323,37 @@ You are set up. That was once per project repo.
 
 ## Per feature
 
-`/skill:parallel` is an optional sixth workflow skill: it runs several
+### How a task moves
+
+One human task becomes one change branch, one plan, and one PR into the release
+branch. The agent picks the type from what you ask for; when it is unclear, it
+asks during `/skill:plan`.
+
+| You ask for | Branch |
+|---|---|
+| a new capability | `feat/<slug>` |
+| something broken | `fix/<slug>` |
+| tooling, deps, config, docs | `chore/<slug>` |
+
+1. `/skill:plan` writes `docs/plans/<slug>.md`, files the issues, and cuts
+   `<type>/<slug>` from `origin/<release_branch>`.
+2. `/skill:build` implements one subtask at a time — implementer, validator,
+   commit.
+3. `/skill:ship` runs four reviews and CI, then merges the PR into the release
+   branch and deletes the feature branch. It does not deploy.
+4. When you command it, `/skill:release` promotes the release branch to the
+   integration branch and deploys.
+
+Related changes are subtasks of one plan, not separate branches. Independent
+tasks get their own branch each — run `/skill:feature` once per task, or
+`/skill:parallel` for several at once. A task that arrives while a release is
+open joins that release and leaves at the next promotion.
+
+The run stops for you at: ambiguity-gate questions, three failures on one
+subtask, a CI failure outside the diff, the release merge, and a promotion that
+has no explicit command.
+
+`/skill:parallel` is an optional seventh workflow skill: it runs several
 independent features in one run through herdr worktrees. Contracts are frozen in
 a prep PR first, each feature gets its own worktree and omp session (three at
 most), and merges stay serial. It needs herdr and `HERDR_ENV=1`; without them the
@@ -318,7 +380,8 @@ either is missing, `/skill:init-project` will say so before you start.
 
 It runs the three gate skills in order: **plan** (contract, ambiguity gate,
 GitHub issues, checklist), **build** (implement, validate, commit — per
-subtask), and **ship** (four reviews, CI, merge, deploy or CI only).
+subtask), and **ship** (four reviews, CI, merge into the release branch or the
+integration branch when `release_branch` is empty).
 
 - **The ambiguity gate is the last human input.** If the contract hides an
   unmade decision, it stops with numbered questions. Answer them; it continues.
@@ -327,8 +390,10 @@ subtask), and **ship** (four reviews, CI, merge, deploy or CI only).
 - **It merges its own PR** when the definition of ready in
   `.omp/project-profile.md` holds: reviews PASS, CI green, no unticked box unless
   deferred to a filed issue, every GAP fixed or filed as a `follow-up` issue,
-  branch protection allows it.
-- **Then it deploys** if `deploy_command` is set. Otherwise it reports CI-only.
+  branch protection allows it. The PR base is `release_branch` when set.
+- **Then it deploys** if `deploy_command` is set and there is no release branch.
+  With a release branch, gate 7 stops at the merge; `/skill:release` promotes the
+  release to `main` and deploys, only when you command it.
 - **It stops or revises.** Three failures on one subtask revise the plan and
   resume. A contract-level failure, a protection refusal, a CI failure outside
   the diff, or a failed deploy stops the run.
@@ -353,7 +418,7 @@ issues. If the tree is dirty, `/skill:build` asks whether to continue or
 discard.
 
 Want one gate alone? `/skill:plan`, `/skill:build`, and `/skill:ship` remain
-runnable.
+runnable. `/skill:release` promotes a release branch to `main` and deploys.
 
 ### 3. Read the report
 
@@ -371,12 +436,14 @@ each layer's real exit code. The PR body keeps that record after the merge, and
 | `/skill:plan` is not a command | `skills.enableSkillCommands` is off, or omp was started outside the repo root. `.omp/config.yml` sets it per project |
 | a subtask fails 3× | the plan is wrong. The run revises the checklist and resumes, or stops if the contract is wrong |
 | `/skill:build` sees a dirty tree | a previous session died mid-subtask. It will ask; it will not discard work |
-| CI is red, and you think it is not your change | reproduce it on the integration branch first, then report with evidence |
+| CI is red, and you think it is not your change | reproduce it on the PR's base branch first, then report with evidence |
 | a GAP blocks merge | that is the gate working. Fix it, or let gate 7 file a `follow-up` issue; it never merges a GAP that is neither fixed nor filed |
 | `--check` says a ticked task has no commit | the work is missing, or the commit subject lacks `**T<n>**`. Do not untick it to make the check pass |
 | `/skill:ship` says branch protection is missing | the autonomous merge has no machine enforcement. Fix it before merging anything |
 | `/skill:ship` refuses to merge | the definition of ready is not met, or protection requires approvals the agent cannot give. Fix the cause; do not admin-merge |
+| `/skill:plan` says the release branch is missing | the profile names a `release_branch` that is not on the remote. Cut it from `integration_branch` and push it, or set `release_branch` empty |
 | the deploy fails | the merge stands, the deploy did not. Fix forward; there is no auto-rollback |
+| `/skill:release` opened a PR and stopped | that is the authorization gate. Tell it to merge, or merge the promotion PR yourself |
 
 ---
 
@@ -392,7 +459,7 @@ each layer's real exit code. The PR body keeps that record after the merge, and
   config.yml             project settings (skill commands)
   context-budget.yml     opt-in 20% orchestrator cap, launched with --config
   project-profile.md     the stack seam — commands, ports, globs, conventions
-  skills/                feature · init-project · parallel · plan · build · ship
+  skills/                feature · init-project · parallel · plan · build · ship · release
   agents/                implementer · validator · spec/standards/security/ponytail-reviewer
   hooks/pre/workflow.ts  maps session_start / tool_call / assistant_message to the scripts
   hooks/*.sh             session-start (progress) · commit gate · validator sentinel
@@ -400,7 +467,7 @@ each layer's real exit code. The PR body keeps that record after the merge, and
 
 docs/
   SDLC.md                the process, and why it is shaped this way
-  plans/<slug>.md        one plan per feature branch — created by /skill:plan, ticked by /skill:build
+  plans/<slug>.md        one plan per change branch — created by /skill:plan, ticked by /skill:build
   adr/                   decisions
 
 scripts/
@@ -418,7 +485,7 @@ receive it, which is exactly what the invariants need. `AGENTS.md` would be
 project context for main sessions only, so it is the wrong home for rules the
 implementer and validator must follow.
 
-The six workflow skills carry `hide: true`, so they stay out of the model's
+The seven workflow skills carry `hide: true`, so they stay out of the model's
 skill catalog but remain runnable as `/skill:<name>`. The agents are discovered
 from `.omp/agents/`; the reviewers and validator have no `edit`/`write` tools and
 run with `memory: false`, so their independence is structural rather than a
@@ -447,6 +514,14 @@ request.
   — `--admin` is not the fix.
 - A GAP that means the contract or the plan is wrong still stops the run. It is
   the one judgement no written condition replaces.
-- `Closes #N` only auto-closes on the default branch. When `integration_branch`
-  is not the default, gate 7 closes the issues explicitly; if the token lacks
-  permission, the report must say which issues stayed open.
+- `Closes #N` only auto-closes on the default branch. When the PR base is not the
+  default — a release branch, or an `integration_branch` such as `develop` —
+  gate 7 closes the issues explicitly; if the token lacks permission, the report
+  must say which issues stayed open.
+- A release-first repo stops after the release merge until a human commands
+  `/skill:release`. That stop is the design, not a missing automation: promotion
+  decides what production runs.
+- The release branch is kept at promotion. Starting a new version line is manual:
+  cut `release/<next>` from the integration branch, then update `release_branch`
+  on a chore branch based on the new branch. The one-line profile commit is made
+  from the human's terminal, then merged when CI is green.
