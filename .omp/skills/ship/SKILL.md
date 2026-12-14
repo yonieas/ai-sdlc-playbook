@@ -1,14 +1,19 @@
 ---
 name: ship
-description: Four blind reviewers, CI, then merge and deploy. Gates 5, 6 and 7. Merges when the definition of ready holds.
+description: Four blind reviewers, CI, then merge into the release branch (or the integration branch when no release branch is set). Gates 5, 6 and 7. Merges when the definition of ready holds.
 hide: true
 ---
 
 # /skill:ship — gates 5, 6 and 7
 
-Review, wait for CI, open the PR, then merge and deploy when the definition of
-ready in `.omp/project-profile.md` holds. Gate 7 is now yours; branch protection
-is what stops a merge that does not meet the conditions.
+Review, wait for CI, open the PR, then merge when the definition of ready in
+`.omp/project-profile.md` holds. Gate 7 is now yours; branch protection is what
+stops a merge that does not meet the conditions.
+
+The PR targets `release_branch` when the profile sets one, otherwise
+`integration_branch`. With a release branch, gate 7 ends at that merge and does
+not deploy: `/skill:release` promotes the release branch to the integration
+branch and deploys, and only when the human commands it.
 
 ## Gate 5 — four reviewers, blind
 
@@ -85,19 +90,31 @@ merge — then watch the run. Gate 7 fills the body and marks it ready.
 ```bash
 BRANCH="$(git branch --show-current)"
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+BASE="${RELEASE_BRANCH:-${INTEGRATION_BRANCH:-main}}"
 git push -u origin "$BRANCH"
-PR="$(gh pr view "$BRANCH" --json number --jq .number 2>/dev/null || true)"
+PR="$(gh pr list --head "$BRANCH" --base "$BASE" --state open \
+      --json number,isCrossRepository \
+      --jq '[.[] | select(.isCrossRepository == false)][0].number // ""' 2>/dev/null || true)"
 if [[ -z "$PR" ]]; then
-  gh pr create --draft --base "${INTEGRATION_BRANCH:-main}" \
+  gh pr create --draft --base "$BASE" \
     --title "<feature>" --body "CI gate — body filled at gate 7."
-  PR="$(gh pr view "$BRANCH" --json number --jq .number)"
+  PR="$(gh pr list --head "$BRANCH" --base "$BASE" --state open \
+        --json number,isCrossRepository \
+        --jq '[.[] | select(.isCrossRepository == false)][0].number // ""')"
 fi
+# A same-named branch in a fork is not this PR, and the merge must land in the
+# base branch. Refuse anything else rather than adopt it.
+[[ "$(gh pr view "$PR" --json baseRefName --jq .baseRefName)" == "$BASE" ]] \
+  && [[ "$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository)" == "false" ]] \
+  || { echo "open PR is not $BRANCH → $BASE — refusing"; exit 1; }
 gh pr checks "$PR" --watch
 ```
 
-The PR is looked up from the branch every time; there is no `/tmp/pr-number`,
-because that path is machine-global, so parallel worktrees overwrite each
-other's number and a worker can merge someone else's PR.
+The PR is looked up from the branch and base every time, open and same-repo;
+there is no `/tmp/pr-number`, because that path is machine-global, so parallel
+worktrees overwrite each other's number and a worker can merge someone else's
+PR.
 
 If `gh pr checks` reports no checks yet, wait a few seconds and run it again:
 the run is created just after the PR.
@@ -109,29 +126,40 @@ required-checks list empty. Once CI has run on this PR:
 
 ```bash
 gh pr checks --json name --jq '.[].name'          # the real context string
-gh api "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection/required_status_checks" --jq '.contexts'
+for B in "$BASE" "$INTEGRATION_BRANCH"; do
+  [[ -n "$B" ]] || continue
+  gh api "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" --jq '.contexts'
+done
 ```
 
-If `.contexts` is empty, add the name (skip if it already contains it):
+If a branch's `.contexts` is empty, add the name to it (skip one that already
+contains it):
 
 ```bash
-gh api -X PATCH "repos/{owner}/{repo}/branches/$INTEGRATION_BRANCH/protection/required_status_checks" \
-  -F "strict=true" -f "contexts[]=<the name printed above>"
+for B in "$BASE" "$INTEGRATION_BRANCH"; do
+  [[ -n "$B" ]] || continue
+  gh api -X PATCH "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" \
+    -F "strict=true" -f "contexts[]=<the name printed above>"
+done
 ```
 
-After this, branch protection requires the check, not only the gate-7 chain.
+Both branches need the check: feature PRs are tested against the release branch,
+and the promotion PR is tested against the integration branch. After this,
+branch protection requires the check, not only the gate-7 chain.
 
 Do not mark the PR ready while CI is red or still running. Waiting is the gate;
 marking ready early is the same as not having one.
 
 If CI fails and the failure is not yours, say so plainly and with evidence.
-Reproduce it on the integration branch before assuming either way.
+Reproduce it on the PR's base branch before assuming either way.
 
-## Gate 7 — close GAPs, merge, deploy
+## Gate 7 — close GAPs, merge
 
-The draft PR from gate 6 is open against the integration branch from the
-profile (`main` by default). Gate 7 has three parts, in this order: close every
-GAP, merge, then deploy or report CI-only.
+The draft PR from gate 6 is open against the base branch: `release_branch` when
+the profile sets one, otherwise `integration_branch` (`main` by default). Gate 7
+has three parts, in this order: close every GAP, merge, then deploy or report
+CI-only — and with a release branch, "CI-only" is the outcome: deployment is the
+promotion's job.
 
 ### 1. Close every GAP
 
@@ -184,9 +212,16 @@ afterwards queries the wrong branch.
 
 ```bash
 BRANCH="${PR_BRANCH:-$(git branch --show-current)}"
-PR="$(gh pr view "$BRANCH" --json number --jq .number)"
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+BASE="${RELEASE_BRANCH:-$INTEGRATION_BRANCH}"
+PR="$(gh pr list --head "$BRANCH" --base "$BASE" --state open \
+      --json number,isCrossRepository \
+      --jq '[.[] | select(.isCrossRepository == false)][0].number // ""')"
+[[ "$(gh pr view "$PR" --json baseRefName --jq .baseRefName)" == "$BASE" ]] \
+  && [[ "$(gh pr view "$PR" --json isCrossRepository --jq .isCrossRepository)" == "false" ]] \
+  || { echo "PR is not $BRANCH → $BASE — refusing to merge"; exit 1; }
 
 # gh 2.23's `pr edit` can fail on a projectCards GraphQL error; REST PATCH works.
 gh pr edit "$PR" --body-file /tmp/pr-body.md \
@@ -212,11 +247,11 @@ gh pr view "$PR" --json state,mergedAt,mergeCommit
 
 # GitHub closes `Closes #N` only on the default branch. Elsewhere, close here.
 DEFAULT_BRANCH="$(gh repo view --json defaultBranchRef --jq .defaultBranchRef.name)"
-if [[ "$INTEGRATION_BRANCH" != "$DEFAULT_BRANCH" ]] \
+if [[ "$BASE" != "$DEFAULT_BRANCH" ]] \
    && [[ "$(gh pr view "$PR" --json state --jq .state)" == "MERGED" ]]; then
   MERGE_SHA="$(gh pr view "$PR" --json mergeCommit --jq .mergeCommit.oid)"
   for n in <feature> <T1> <T2>; do
-    gh issue close "$n" --comment "Merged into $INTEGRATION_BRANCH in $MERGE_SHA"
+    gh issue close "$n" --comment "Merged into $BASE in $MERGE_SHA"
   done
 fi
 ```
@@ -235,15 +270,25 @@ must not read as green, and one non-success conclusion must refuse the merge.
 
 If the block stopped with `merge failed (state OPEN)`, that is branch protection
 working — **stop and report**. No `--admin`, no direct push to the integration
-branch, no merge with red or pending checks.
+or release branch, no merge with red or pending checks.
 
-### 3. Deploy, or CI only
+### 3. Deploy — only when there is no release branch
 
-Switch to the merged code before anything runs. After `--delete-branch` the
-checkout is not guaranteed to be on the integration branch, and a deploy from the
-wrong tree ships the wrong commit:
+With `RELEASE_BRANCH` non-empty, stop here. Report that the work is merged into
+`$RELEASE_BRANCH`, not deployed, and that `/skill:release` promotes the branch
+to `$INTEGRATION_BRANCH` and deploys — when the human commands it. Do not switch,
+pull, or deploy from this gate.
+
+Without a release branch, switch to the merged code before anything runs. After
+`--delete-branch` the checkout is not guaranteed to be on the integration
+branch, and a deploy from the wrong tree ships the wrong commit:
 
 ```bash
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+[[ -z "$RELEASE_BRANCH" ]] || {
+  echo "merged into $RELEASE_BRANCH; deploy happens at promotion (/skill:release)"
+  exit 0
+}
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
 git switch "$INTEGRATION_BRANCH"
@@ -270,13 +315,17 @@ definition of ready already answered that.
 - **Merge only through the PR**, and only when all of these hold: `SPEC`,
   `STANDARDS`, and `SECURITY` PASS; ponytail findings acted on or recorded;
   `session-start.sh --check` passes; CI green on the PR; every GAP fixed or
-  linked to a filed issue; branch protection allows it.
+  linked to a filed issue; branch protection allows it. The PR base is
+  `release_branch` when set, and the merge lands there.
+- **Do not deploy after merging into a release branch.** Deployment belongs to
+  `/skill:release`, and only after the human authorizes the promotion.
 - **Never bypass protection.** No `--admin`, no direct push to the integration
-  branch, no merge on red or pending checks. A refusal is the gate working.
+  or release branch, no merge on red or pending checks. A refusal is the gate
+  working.
 - **Never force-push** a branch under review. Add commits.
 - **Never close an issue by hand.** `Closes #N` does it on merge — with one
-  exception, the explicit close block above, for an integration branch that is
-  not the default.
+  exception, the explicit close block above, for a PR base that is not the
+  default branch.
 - **Never re-run CI hoping for green.** If it is flaky, that is a finding.
 - **Do not pad the GAP list** to look careful, and do not empty it to look
   clean. It is the record of what the merge accepted.
@@ -284,4 +333,4 @@ definition of ready already answered that.
   record of that feature; there is no archive move. Do not delete it.
 - **When the coordinator owns the merge (parallel mode), stop after gate 6**
   and report the draft PR — gate 7 belongs to the coordinator, because two
-  workers merging at once race the single protected integration branch.
+  workers merging at once race the single protected base branch.

@@ -8,10 +8,11 @@ is not:
 
 | Field | Read by |
 |---|---|
-| `integration_branch` | `session-start.sh --check`, `/skill:plan`, `standards-reviewer`, `generate-ci.py` |
+| `integration_branch` | `session-start.sh --check`, `/skill:plan`, `/skill:ship`, `/skill:release`, `standards-reviewer`, `generate-ci.py` |
+| `release_branch` | `session-start.sh --check`, `/skill:plan`, `/skill:ship`, `/skill:release`, `standards-reviewer` |
 | `commit_attribution` | `/skill:build`, `standards-reviewer`, `/skill:init-project` |
 | `test_globs` | `verify/new-tests.sh` — the revert check selects test files with it |
-| `deploy_command` | `/skill:ship`, after the merge |
+| `deploy_command` | `/skill:ship` when there is no release branch; `/skill:release` at promotion |
 | `frontend_dir`, `backend_dir`, `package_manager`, `runtime`, `infra`, `ports` | prose only — context for the agents; no script reads them |
 
 Commands are **not** read from this file. `scripts/verify/layers.conf` is the
@@ -32,9 +33,16 @@ GAP that blocks merge.
 ## Repo
 
 ```yaml
-integration_branch: main          # branch PRs target. "main" is the house default.
+integration_branch: main          # the trunk. A release branch merges here.
+release_branch:                   # changes merge here FIRST. Empty = straight to integration_branch.
 commit_attribution: none          # none | co-authored-by
 ```
+
+`release_branch` is a branch name, by convention `release/<semantic-version>`
+(e.g. `release/0.1.0`). When it is set, `feat|fix|chore/<slug>` branches merge
+into it, and `/skill:release` promotes it to `integration_branch` and deploys —
+only when the human commands the promotion. Empty means main-only: PRs target
+`integration_branch`, and `/skill:ship` deploys after each merge.
 
 `commit_attribution: none` means commits carry no AI trailer — they read as a
 human team member's. Set it to `co-authored-by` if you want the trailer.
@@ -116,7 +124,8 @@ ports:
 
 ## Definition of ready to merge
 
-A PR merges only when every box is true. `/skill:ship` checks these.
+A change PR merges only when every box is true. `/skill:ship` checks these; the
+promotion PR belongs to `/skill:release` and its own command.
 
 - [ ] Every relevant layer passed, with a real exit code printed by `run.sh`
 - [ ] Every GAP fixed, or filed as a linked `follow-up` issue — none waived
@@ -127,4 +136,5 @@ A PR merges only when every box is true. `/skill:ship` checks these.
 
 ## After merge
 
-- [ ] `deploy_command` exited 0, or is `none` (CI only)
+- [ ] `deploy_command` exited 0, or is `none` (CI only). With a `release_branch`,
+      this is checked at promotion (`/skill:release`), not at the feature merge.

@@ -14,12 +14,17 @@ of by accident.
     commit                        pass → commit · fail → back to 3       ┘
  5  Review            agent   four blind reviewers, in parallel
  6  CI                agent   same commands, clean machine
- 7  Merge + deploy    agent   GAPs closed, PR merged, deploy or CI only
+ 7  Merge             agent   GAPs closed, PR merged into the release branch
 ```
 
 `/skill:feature` runs gates 2–7 as one command. `/skill:plan`, `/skill:build`,
 and `/skill:ship` remain runnable on their own. `/skill:init-project` runs once
 per repo.
+
+Promotion is the one step outside the seven: `/skill:release` merges the release
+branch into the integration branch and deploys, and only when you command it.
+With `release_branch` empty, gate 7 merges straight into the integration branch
+and deploys, as before.
 
 ## omp layout
 
@@ -32,7 +37,7 @@ Four directories carry the workflow:
 - `.omp/agents/*.md` — task agent definitions. `/skill:build` and `/skill:ship`
   dispatch them by name with the `task` tool; omp discovers them from
   `.omp/agents/`.
-- `.omp/skills/*/SKILL.md` — the six workflow skills, of which `/skill:parallel`
+- `.omp/skills/*/SKILL.md` — the seven workflow skills, of which `/skill:parallel`
   is optional and herdr-only. `hide: true` keeps them
   out of the model's skill catalog while leaving `/skill:<name>` reachable, which
   is the omp equivalent of a user-invoked-only command.
@@ -52,18 +57,27 @@ interviews itself agrees with its own assumptions.
 agent checks the contract for testability, contradictions, missing non-goals, and
 decisions the interview did not make. It proceeds only when every check holds;
 otherwise it stops with a numbered list of questions. That is the second and last
-place a human speaks.
+design decision a human makes.
 
-**Merge is machine-gated, not human-gated.** The conditions live in *Definition
-of ready* in `.omp/project-profile.md`, and `/skill:ship` checks them: four
-verdicts, CI green, no unticked box unless deferred to a filed issue, every GAP
-fixed or filed, branch protection allows it. The agent does not waive a GAP; it
-fixes it or files it.
+**The feature merge is machine-gated, not human-gated.** The conditions live in
+*Definition of ready* in `.omp/project-profile.md`, and `/skill:ship` checks
+them: four verdicts, CI green, no unticked box unless deferred to a filed issue,
+every GAP fixed or filed, branch protection allows it. The agent does not waive a
+GAP; it fixes it or files it.
+
+**Promotion is human-authorized.** With a release branch set, gate 7 merges into
+that branch and stops; `/skill:release` merges the release into the integration
+branch and deploys only on an explicit command. That is not a design gate — the
+work is already reviewed and merged — it is the destructive-action confirmation
+the rules require. With `release_branch` empty, merge and deploy stay fully
+machine-gated.
 
 Gates 3–7 are autonomous on purpose. They are mechanical, they are long, and
-pausing inside them buys very little. The merge is the only irreversible step, so
-its conditions are written down and checked by machine rather than left to a
-review that happens once.
+pausing inside them buys very little. The feature merge is reversible; the
+promotion that puts a release into the integration branch and deploys is not.
+That is why promotion is the one merge that waits for an explicit human command.
+Every other merge condition is written down and checked by machine rather than
+left to a review that happens once.
 
 What replaced the human plan review: the ambiguity gate, four blind reviewers,
 and an independent validator. What replaced the human merge review: the
@@ -115,9 +129,9 @@ pass vacuously.
 Creation is idempotent: an exact title match is reused, so a resumed plan never
 files a second copy. The numbers go in the plan's `## Notes`, and gate 7 writes
 `Closes #N` into the PR body. GitHub only auto-closes on the repository's default
-branch, so when `integration_branch` differs (for example `develop`), gate 7
-closes the issues explicitly. The plan file stays the source of truth; the issues
-are its tracker copy.
+branch, so when the PR base is not that branch — a release branch, or an
+`integration_branch` such as `develop` — gate 7 closes the issues explicitly.
+The plan file stays the source of truth; the issues are its tracker copy.
 
 ## Conventions the reviewers cite
 
@@ -130,14 +144,47 @@ trailing period, at most 72 characters. One commit per subtask; the subject
 carries `**T<n>**`, which is what `session-start.sh --check` matches a tick
 against. Attribution follows `commit_attribution` in the profile.
 
-**Branch naming.** `feat/<slug>`, where `<slug>` is the feature name lowercased
-with spaces replaced by hyphens. The same slug selects `docs/plans/<slug>.md`.
-`/skill:plan` creates the branch at the end of gate 2.
+**Branch naming.** `feat/<slug>`, `fix/<slug>`, or `chore/<slug>` — `feat` for a
+new capability, `fix` for a defect, `chore` for maintenance or tooling. `<slug>`
+is the name lowercased with spaces replaced by hyphens, after the prefix, and it
+selects `docs/plans/<slug>.md` whatever the type. `/skill:plan` cuts the branch
+from `release_branch` when one is configured, otherwise from
+`integration_branch`, at the end of gate 2.
 
-Nothing is committed on the integration branch: branch protection refuses a
-direct push, and `session-start.sh --check` refuses to verify a plan while you
-are standing on it. The two mechanisms are separate on purpose — the first stops
-the push, the second stops the work earlier, where it is cheaper to fix.
+Nothing is committed on the integration branch or the release branch: branch
+protection refuses a direct push, and `session-start.sh --check` refuses to
+verify a plan while you are standing on either. The two mechanisms are separate
+on purpose — the first stops the push, the second stops the work earlier, where
+it is cheaper to fix.
+
+## Release branches
+
+`/skill:ship` merges a feature into the branch its PR targets. When
+`release_branch` is set in the profile, that is the release branch, and the
+feature does not deploy. Promotion is a second merge:
+
+- `/skill:release` opens `release_branch` → `integration_branch`, waits for CI,
+  and merges only when the invocation explicitly commands it, or after you say
+  yes. A question is not an authorization.
+- It then deploys from the integration branch. This is the only deploy point
+  when a release branch is configured.
+- The release branch is **kept** at promotion: it is the current release line,
+  and features keep landing on it. Deleting it would leave `release_branch`
+  pointing at nothing and stop `/skill:plan`, so there is no delete step.
+- Starting a new version line is manual, from your own terminal: cut
+  `release/<next>` from the integration branch, then change `release_branch` on a
+  chore branch based on the new branch. The profile change reaches the
+  integration branch at the next promotion.
+
+Why: work accumulates in a release branch that can be exercised as a whole, and
+the irreversible step — what production runs — gets one explicit human decision.
+The cost is one more merge per release; the benefit is that `/skill:ship` needs
+no new human gate inside a feature.
+
+`session-start.sh --check` measures a feature's commits from `release_branch`
+when it is set. Measured from the integration branch instead, a previous
+feature's `**T1**` — already merged into the release — would satisfy this
+feature's tick for free, which is exactly the bug the scoping exists to prevent.
 
 ## Why the validator is separate, and cannot edit
 
@@ -240,10 +287,11 @@ The shell gate denies with exit code 2; the extension turns any non-zero into
 too, so a hung gate is shut, not open. That is why the gate does no network or
 test work; it hashes a diff and exits.
 
-**Branch protection.** `main` refuses direct pushes, and its required status
-check is installed at the first PR — the only moment its name is observable, so
-before then protection requires no check and gate 7's command chain is the gate.
-It is what makes the autonomous merge safe: `/skill:ship` cannot push to the
+**Branch protection.** The integration branch — and the release branch when one
+is configured — refuses direct pushes, and the required status check is
+installed at the first PR on each, the only moment its name is observable. Before
+then protection requires no check, and gate 7's command chain is the gate. It is
+what makes the autonomous merge safe: `/skill:ship` cannot push to the
 integration branch, and a PR that does not meet the conditions is refused.
 `/skill:init-project` applies it and then **verifies it applied**, because a
 silent failure here leaves the merge gate propped up by nothing.
@@ -286,12 +334,12 @@ plan *and* progress in one artefact, so they cannot disagree — and a session
 that dies mid-subtask is resumable, because the first box that is neither ticked
 nor deferred is the position.
 
-**One plan per feature branch, path derived from the branch:** branch
-`feat/<slug>` reads `docs/plans/<slug>.md`. A session still never has to work
-out which plan file is current, and two worktrees on two features add different
-files instead of colliding on one path. The plan stays at that path after
-merge; there is no archive move. `/skill:plan` refuses to overwrite an existing
-plan.
+**One plan per change branch, path derived from the branch:** a
+`feat|fix|chore/<slug>` branch reads `docs/plans/<slug>.md`. A session still
+never has to work out which plan file is current, and two worktrees on two
+features add different files instead of colliding on one path. The plan stays at
+that path after merge; there is no archive move. `/skill:plan` refuses to
+overwrite an existing plan.
 
 Parallel worktrees can still collide on the shared intent documents —
 `docs/Requirements.md`, `docs/Architecture.md`, `docs/DESIGN.md`, `CONTEXT.md`,
@@ -410,7 +458,9 @@ review. This workflow replaces that review with an explicit, machine-checked
 definition of ready, and keeps the human at the one place their judgement cannot
 be reconstructed later: the requirement. The cost is real — a wrong merge is
 paid for in production, not in a plan review — which is why the stop conditions
-are listed in `/skill:feature` and why branch protection is not optional.
+are listed in `/skill:feature` and why branch protection is not optional. With a
+release branch, the autonomous merge only accumulates work in a branch that can
+still be fixed; the irreversible promotion keeps an explicit human confirmation.
 
 ## Sources, and how far to trust them
 
@@ -464,3 +514,6 @@ stop leaning on it.
 - The issue tracker is GitHub Issues only. There is no adapter for Jira, Linear,
   or a local tracker; adding one means changing `/skill:plan` step 8 and
   `/skill:ship` gate 7 together, because they share the `#N` thread.
+- Promotion is human-authorized by design, so a release-first repo stops after
+  the release merge. Removing that stop means merging to the integration branch
+  without a human, which is the opposite of the rules.

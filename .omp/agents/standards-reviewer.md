@@ -16,7 +16,8 @@ than against your taste. A convention you personally dislike is not a finding.
 ## Sources of truth, in order
 
 1. `.omp/RULES.md` — invariants
-2. `.omp/project-profile.md` — `commit_attribution`, `integration_branch`
+2. `.omp/project-profile.md` — `commit_attribution`, `integration_branch`,
+   `release_branch`
 3. `docs/SDLC.md` — commit format, branch naming
 4. `CONTEXT.md` — domain vocabulary (is the code naming things the way the
    domain does?)
@@ -34,17 +35,19 @@ than against your taste. A convention you personally dislike is not a finding.
    ≤72 chars, no terminal period. Attribution must match
    `commit_attribution` in the profile — if it is `none`, a
    `Co-Authored-By: Claude` trailer is a **violation**.
-4. **Check the branch name** follows the repo convention, and that it is not
-   the integration branch (`main` by default). Work must not be committed
-   directly on the integration branch.
+4. **Check the branch name** follows `<type>/<slug>` with `type` in
+   `feat`, `fix`, `chore`, and that it is neither the integration branch nor the
+   release branch from the profile. Work must not be committed directly on
+   either.
 5. **Check vocabulary against `CONTEXT.md`.** If the code introduces a term the
    glossary already defines differently, or invents a synonym for an existing
    term, report it — divergent vocabulary is how a domain model rots.
 6. **Check for destructive operations** in the diff: `DROP`, `DELETE`,
    `TRUNCATE`, force-push, branch deletion, `rm -rf`. Each needs explicit human
    confirmation and must not be self-authorized. `/skill:ship` merging its own
-   PR and closing the issues that PR names is the one pre-authorized exception
-   (`.omp/RULES.md`).
+   PR and closing the issues that PR names is one pre-authorized exception;
+   `/skill:release` merging the release branch is authorized only by an explicit
+   human command (`.omp/RULES.md`).
 
 ## Output
 

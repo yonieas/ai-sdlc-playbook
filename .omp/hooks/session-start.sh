@@ -23,11 +23,13 @@ cd "$PROJECT_DIR" 2>/dev/null || exit 0
 # shellcheck source=lib/profile.sh
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/profile.sh"
 
-# One plan per feature branch, at a path derived from the branch. Parallel
+# One plan per change branch, at a path derived from the branch. Parallel
 # worktrees then add different files instead of fighting over one PLAN.md.
+# `feat`, `fix`, and `chore` share the slug space: `<type>/<slug>` reads
+# docs/plans/<slug>.md.
 plan_for_branch() {
   case "${1:-}" in
-    feat/*) printf 'docs/plans/%s.md\n' "${1#feat/}" ;;
+    feat/*|fix/*|chore/*) printf 'docs/plans/%s.md\n' "${1#*/}" ;;
     *) return 0 ;;
   esac
 }
@@ -43,40 +45,49 @@ if [[ "${1:-}" == "--check" ]]; then
     INTEGRATION_BRANCH=main
     printf 'PLAN CHECK WARN — integration_branch missing from .omp/project-profile.md; assuming %q\n' "$INTEGRATION_BRANCH"
   fi
+  # A feature is cut from the release branch when one is configured, so the
+  # range must start there. Measured from the integration branch, a previous
+  # feature's `**T1**` (already merged into the release) would satisfy this
+  # feature's tick for free.
+  RELEASE_BRANCH="$(profile_get release_branch)"
 
   git rev-parse --git-dir >/dev/null 2>&1 \
     || { printf 'PLAN CHECK FAIL — not a git repository. Cannot verify a tick has a commit.\n'; exit 1; }
   git rev-parse --verify HEAD >/dev/null 2>&1 \
     || { printf 'PLAN CHECK FAIL — repository has no commits yet. Nothing can be verified.\n'; exit 1; }
 
-  # The range must be measured against the integration branch, not all history.
-  # Every feature numbers its subtasks from T1, so an unscoped `git log` matches
-  # a PREVIOUS feature's `**T1**` and accepts this feature's tick for free. That
-  # was a real bug: the check passed on a tick with no commit behind it.
-  # Scoped this way, the range also empties itself on merge — correct, since
-  # those commits are now part of the integration branch.
+  # The range must be measured against the branch this feature was cut from,
+  # not all history. Every feature numbers its subtasks from T1, so an unscoped
+  # `git log` matches a PREVIOUS feature's `**T1**` and accepts this feature's
+  # tick for free. That was a real bug: the check passed on a tick with no
+  # commit behind it. Scoped this way, the range also empties itself on merge —
+  # correct, since those commits are now part of the base branch.
+  BASE_BRANCH="${RELEASE_BRANCH:-$INTEGRATION_BRANCH}"
   BASE=""
-  for cand in "$INTEGRATION_BRANCH" "origin/$INTEGRATION_BRANCH"; do
+  for cand in "$BASE_BRANCH" "origin/$BASE_BRANCH"; do
     if git rev-parse --verify --quiet "$cand^{commit}" >/dev/null 2>&1; then BASE="$cand"; break; fi
   done
   [[ -n "$BASE" ]] || {
-    printf 'PLAN CHECK FAIL — cannot resolve integration branch %q (tried it and origin/).\n' "$INTEGRATION_BRANCH"
-    printf '      Fix integration_branch in .omp/project-profile.md, or fetch the branch.\n'
+    printf 'PLAN CHECK FAIL — cannot resolve %q (tried it and origin/).\n' "$BASE_BRANCH"
+    printf '      Fix release_branch/integration_branch in .omp/project-profile.md, or fetch the branch.\n'
     exit 1
   }
 
   CURRENT_BRANCH="$(git branch --show-current 2>/dev/null || true)"
-  if [[ -n "$CURRENT_BRANCH" && "$CURRENT_BRANCH" == "$INTEGRATION_BRANCH" ]]; then
-    printf 'PLAN CHECK FAIL — you are ON %s. Work belongs on a feature branch.\n' "$INTEGRATION_BRANCH"
+  if [[ -n "$CURRENT_BRANCH" ]] \
+     && { [[ "$CURRENT_BRANCH" == "$INTEGRATION_BRANCH" ]] \
+          || { [[ -n "$RELEASE_BRANCH" ]] && [[ "$CURRENT_BRANCH" == "$RELEASE_BRANCH" ]]; }; }; then
+    printf 'PLAN CHECK FAIL — you are ON %s. Work belongs on a feat|fix|chore branch.\n' "$CURRENT_BRANCH"
     printf '      /skill:plan creates one; see the branch convention in docs/SDLC.md.\n'
     exit 1
   fi
 
   # The plan path comes from the branch, so a worktree cannot read or tick
-  # another feature's plan. A branch outside feat/<slug> has no plan path.
+  # another feature's plan. A branch outside feat|fix|chore/<slug> has no plan
+  # path.
   PLAN="$(plan_for_branch "$CURRENT_BRANCH")"
   if [[ -z "$PLAN" ]]; then
-    printf 'PLAN CHECK FAIL — branch %q is not feat/<slug>, so it has no plan path.\n' "${CURRENT_BRANCH:-detached}"
+    printf 'PLAN CHECK FAIL — branch %q is not feat|fix|chore/<slug>, so it has no plan path.\n' "${CURRENT_BRANCH:-detached}"
     printf '      /skill:plan creates the branch and docs/plans/<slug>.md together.\n'
     exit 1
   fi

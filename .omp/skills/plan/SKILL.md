@@ -89,18 +89,22 @@ If the project has no UI, skip this file.
 
 ### 1. Check the branch before writing anything
 
-Read the current branch and the integration branch first:
+Read the current branch, the integration branch, and the release branch first:
 
 ```bash
 git branch --show-current
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
 ```
 
-- On the integration branch (`main` by default): a new plan starts here.
-- On `feat/<slug>`: this is a resumed plan, not a new one. The plan path must be
-  `docs/plans/<slug>.md`. If the feature you are about to plan has a different
-  slug, stop and ask — do not write a new plan onto another feature's branch.
-- On any other branch: stop. Work belongs on `feat/<slug>`.
+- On the integration branch (`main` by default) or the release branch: a new
+  plan starts here, and step 9 cuts the change branch from the base branch.
+- On `feat/<slug>`, `fix/<slug>`, or `chore/<slug>`: the plan path is
+  `docs/plans/<slug>.md`. If that file exists it is a resumed plan; if it does
+  not, write it (a small chore may be cut by hand). If a plan for a different
+  feature exists on this branch, stop and ask — do not write a new plan onto
+  another feature's branch.
+- On any other branch: stop. Work belongs on `feat|fix|chore/<slug>`.
 
 Do this before the checklist is written, so a wrong branch never receives a
 plan file.
@@ -166,15 +170,16 @@ Each subtask declares:
 
 ### 7. Write the checklist — `docs/plans/<slug>.md`
 
-**One plan per feature branch, path derived from the branch.** Branch
-`feat/<slug>` reads `docs/plans/<slug>.md`; the `session_start` handler derives
-it, so no session ever guesses which file is current. Two worktrees on two
-features add two different files, so parallel builds do not fight over one
-`PLAN.md`.
+**One plan per change branch, path derived from the branch.** A
+`feat|fix|chore/<slug>` branch reads `docs/plans/<slug>.md`; the `session_start`
+handler derives it, so no session ever guesses which file is current. Two
+worktrees on two features add two different files, so parallel builds do not
+fight over one `PLAN.md`.
 
-`<slug>` is the feature name lowercased with spaces replaced by hyphens. On the
-integration branch, step 9 creates `feat/<slug>`. On an existing `feat/<slug>`
-branch, that branch's slug is the only path you may write.
+`<slug>` is the name lowercased with spaces replaced by hyphens, after the
+`feat/`, `fix/`, or `chore/` prefix. On the integration or release branch, step
+9 creates the change branch. On an existing change branch, that branch's slug is
+the only path you may write.
 
 **If `docs/plans/<slug>.md` already exists**, read it first:
 
@@ -197,7 +202,7 @@ tree — so a creative format means a session starts blind.
 # <feature>
 
 Contract: docs/Requirements.md
-Branch: feat/<slug>
+Branch: <type>/<slug>
 
 - [ ] **T1** <slice> — AC-1, AC-2 · blocked by: — · layers: lint, unit, integration
 - [ ] **T2** <slice> — AC-3 · blocked by: T1 · layers: lint, unit, e2e
@@ -253,22 +258,48 @@ Feature issue: #12
 Sub-issues: T1 #13, T2 #14
 ```
 
-Gate 7 writes `Closes #12, closes #13, closes #14` into the PR body, so GitHub
-closes all of them on merge. Do not close or edit them by hand.
+Gate 7 writes `Closes #12, closes #13, closes #14` into the PR body, and closes
+them explicitly when the PR base is not the default branch (a release branch, or
+an `integration_branch` such as `develop`). Do not close or edit them by hand.
 
-### 9. Create the feature branch
+### 9. Create the change branch
 
-Nothing is committed on the integration branch, so the branch has to exist before
-`/skill:build` starts. Create it here — the plan file is the only uncommitted
-change, and `git switch -c` carries it onto the new branch unchanged.
+Nothing is committed on the integration or release branch, so the branch has to
+exist before `/skill:build` starts. Create it here — the plan file is the only
+uncommitted change, and `git switch -c` carries it onto the new branch unchanged.
+
+Pick the type: `feat` for a new capability, `fix` for a defect, `chore` for
+maintenance or tooling. The prefix is what `standards-reviewer` cites, and the
+plan header must carry the same one; when unsure, ask.
+
+The base is the release branch when set, otherwise the integration branch. A
+release branch the profile names but the remote does not have is a **stop**, not
+a place to guess — cut it first, from your own terminal:
 
 ```bash
-git switch -c "feat/<slug>"
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
+BASE="${RELEASE_BRANCH:-$INTEGRATION_BRANCH}"
+git fetch origin "$BASE"
+git rev-parse --verify --quiet "origin/$BASE^{commit}" >/dev/null \
+  || { echo "origin/$BASE does not resolve — stop, and report the block below"; exit 1; }
+git switch -c "<type>/<slug>" "origin/$BASE"
 ```
 
-The branch and the plan path must agree: `feat/<slug>` selects
+If `origin/$RELEASE_BRANCH` does not resolve, stop and report:
+
+```text
+release_branch 'release/1.0.0' is not on origin. Cut it from main, or set
+release_branch empty:
+  git switch -c 'release/1.0.0' 'origin/main' && git push -u origin 'release/1.0.0'
+```
+
+That is the human's command, not yours: report it and stop.
+
+The branch and the plan path must agree: `<type>/<slug>` selects
 `docs/plans/<slug>.md`. **Idempotent:** if step 1 found you already on the
-feature branch for this plan, do nothing. If you are on a *different* feature
+change branch for this plan, do nothing. If you are on a *different* change
 branch, step 1 must have stopped you before any plan file was written — that is
 a resumed session, not a new plan.
 

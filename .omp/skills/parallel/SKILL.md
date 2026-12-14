@@ -46,22 +46,26 @@ merge is where a section-level clash is resolved.
 ## 4. Prep commit and PR
 Dispatch the `validator` agent on the docs diff — the commit gate refuses a
 commit without a PASS. Commit `chore(contracts): freeze <n> feature contracts`
-on `chore/contracts-<first-slug>`, open the PR, merge when CI is green. This
+on `chore/contracts-<first-slug>`, open the PR against the release branch when
+one is set (otherwise the integration branch), merge when CI is green. This
 contract PR skips gate 5's reviewer fan-out, gate 7, and the plan check: the
 human reviewed the contract at gate 1, and a spec review of unimplemented
 criteria can only fail, so CI green plus that validator PASS is the whole merge
-condition. Workers start only from the merged integration branch, one contract
-they all read.
+condition. Workers start only from the merged base branch, one contract they all
+read.
 
 ## 5. Spawn, cap 3
 ```bash
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+BASE="${RELEASE_BRANCH:-${INTEGRATION_BRANCH:-main}}"
 git fetch origin
-herdr worktree create --branch feat/<slug> --base origin/<integration> --no-focus
+herdr worktree create --branch feat/<slug> --base "origin/$BASE" --no-focus
 herdr agent start w-<short> --kind omp --pane <pane-id>
 ```
 
-Base on `origin/<integration>`, not the local ref: the merge is a remote event,
-so the local integration branch is stale until fetched.
+Base on `origin/$BASE`, not the local ref: the merge is a remote event, so the
+local branch is stale until fetched.
 
 Do not pass `--config .omp/context-budget.yml` here. The worker runs
 `/skill:plan` first, and that gate reads the contract in full — the one read the
@@ -120,28 +124,37 @@ context back and defeat the restart. The plan holds the position.
 
 ## 8. Merge — gate 7, one PR at a time
 The coordinator's, in fan-out order, following `.omp/skills/ship/SKILL.md` gate 7
-verbatim: GAP dispositions, body, ready, squash merge, deploy, issue closes.
+verbatim: GAP dispositions, body, ready, squash merge into the release branch,
+issue closes. No deploy here: with a release branch, promotion and deploy belong
+to `/skill:release`, on the human's command. When no release branch is set, gate
+7 merges into the integration branch and deploys as written.
 
 Look the PR up from the branch:
 
 ```bash
 PR_BRANCH="feat/<slug>"
-PR="$(gh pr view "$PR_BRANCH" --json number --jq .number)"
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+BASE="${RELEASE_BRANCH:-${INTEGRATION_BRANCH:-main}}"
+PR="$(gh pr list --head "$PR_BRANCH" --base "$BASE" --state open \
+      --json number,isCrossRepository \
+      --jq '[.[] | select(.isCrossRepository == false)][0].number // ""')"
 ```
 
 Take the number from the worker report instead if it is there. Never read
 `/tmp/pr-number`, which is machine-global. Run ship's gate 7 §2 inside that
 feature's worktree with `PR_BRANCH="feat/<slug>"`: `session-start.sh --check`
-refuses on the integration branch, so the coordinator's own tree cannot pass it.
+refuses on the integration and release branches, so the coordinator's own tree
+cannot pass it.
 `--delete-branch` may exit non-zero there and still have merged: the block checks
 the PR state and treats that as cleanup. Run §3 (deploy) from the primary
-checkout after switching it to the integration branch — a linked worktree cannot
+checkout, and only when no release branch is set — a linked worktree cannot
 switch to a branch the primary tree holds.
 
-After each merge, bring the next PR's branch up to date by merging the
-integration branch into it — `git fetch origin && git merge origin/<integration>
-&& git push` inside that worktree, then wait for checks again; this never
-force-pushes, honouring `ship`'s rule for a branch under review. Remove a
+After each merge, bring the next PR's branch up to date by merging the base
+branch into it — `git fetch origin && git merge origin/<base> && git push`
+inside that worktree, then wait for checks again; this never force-pushes,
+honouring `ship`'s rule for a branch under review. Remove a
 worktree with `herdr worktree remove` only after its merge is verified; keep a
 parked one.
 
@@ -156,5 +169,7 @@ worker commit touching the contract files (`docs/Requirements.md`, `CONTEXT.md`,
 - Never `--admin`, never a direct push, never merge on red or pending.
 - Keep focus in the coordinator pane (`--no-focus`).
 - The default single-feature path (`/skill:feature`) is unchanged.
+- Promotion is never part of the fan-out: `/skill:release` runs once, after the
+  coordinator has merged every feature, and only on the human's command.
 - A budget stop restarts fresh from the plan; every other stop keeps §7's park
   rule.
