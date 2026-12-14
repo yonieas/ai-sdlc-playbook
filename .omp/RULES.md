@@ -29,11 +29,14 @@ condition cannot be met. Full process: `docs/SDLC.md`.
   delete, `DROP`/`DELETE`/`TRUNCATE`, `docker compose down -v`, `rm -rf`,
   merging, closing issues. A question is not an authorization. **Exceptions:**
   `/skill:init-project` may make the single initial push that publishes the
-  adoption commit before protection exists; `/skill:ship` may merge its own PR,
-  delete its feature branch, and close the issues its PR body names, once the
-  definition of ready in `project-profile.md` holds; in parallel mode the
-  coordinator merges the prep PR on CI green plus the validator PASS, and each
-  feature PR through ship's gate 7. Nothing else is pre-authorized.
+  adoption commit before protection exists; `/skill:ship` may merge its own PR
+  and close the issues its PR body names, once the definition of ready in
+  `project-profile.md` holds; in parallel mode the coordinator merges the prep
+  PR on CI green plus the validator PASS, and each feature PR through ship's
+  gate 7. Nothing else is pre-authorized.
+- **A merged feature branch is deleted.** `gh pr merge --delete-branch`, or
+  `git push origin --delete <branch>` after the fact. The merge authorization
+  covers the deletion; it is not a second destructive action.
 - **Never push to the integration branch** — `integration_branch` in the
   profile, `main` by default. Protected. Open a PR.
 
