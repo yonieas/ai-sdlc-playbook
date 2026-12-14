@@ -263,14 +263,19 @@ turns the merge gate into fiction. Both are worse than an empty list.
 
 Add the check once the first PR has run CI, when the real name is observable —
 to both branches, because feature PRs are tested against the release branch and
-the promotion PR against the integration branch:
+the promotion PR against the integration branch.
+
+While `required_status_checks` is `null`, GitHub has no status-check sub-resource
+to update: both `PUT` and `PATCH` on `/protection/required_status_checks` return
+404. Only the full protection `PUT` turns it on, so send the four fields again:
 
 ```bash
 gh pr view --json statusCheckRollup \
   --jq '[.statusCheckRollup[] | (.name // .context)] | unique'   # real context strings
+CTX="<the name printed above>"
+BODY="$(jq -cn --arg c "$CTX" '{enforce_admins:true,required_pull_request_reviews:{required_approving_review_count:0},required_status_checks:{strict:true,contexts:[$c]},restrictions:null}')"
 for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
-  gh api -X PATCH "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" \
-    -F "strict=true" -f "contexts[]=<the name printed above>"
+  gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" --input - <<<"$BODY"
 done
 ```
 

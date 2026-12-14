@@ -129,18 +129,22 @@ gh pr view --json statusCheckRollup \
   --jq '[.statusCheckRollup[] | (.name // .context)] | unique'   # real context strings
 for B in "$BASE" "$INTEGRATION_BRANCH"; do
   [[ -n "$B" ]] || continue
-  gh api "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" --jq '.contexts'
+  gh api "repos/{owner}/{repo}/branches/$B/protection" --jq '.required_status_checks.contexts // []'
 done
 ```
 
-If a branch's `.contexts` is empty, add the name to it (skip one that already
-contains it):
+If a branch's list is empty, add the name to it. While
+`required_status_checks` is `null`, GitHub has no sub-resource to update: both
+`PUT` and `PATCH` on `/protection/required_status_checks` return 404. Only the
+full protection `PUT` turns it on, so send the four fields again (the values
+`/skill:init-project` set):
 
 ```bash
+CTX="<the name printed above>"
+BODY="$(jq -cn --arg c "$CTX" '{enforce_admins:true,required_pull_request_reviews:{required_approving_review_count:0},required_status_checks:{strict:true,contexts:[$c]},restrictions:null}')"
 for B in "$BASE" "$INTEGRATION_BRANCH"; do
   [[ -n "$B" ]] || continue
-  gh api -X PATCH "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" \
-    -F "strict=true" -f "contexts[]=<the name printed above>"
+  gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" --input - <<<"$BODY"
 done
 ```
 
