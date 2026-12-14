@@ -125,7 +125,8 @@ blocks every merge forever, which is why `/skill:init-project` leaves the
 required-checks list empty. Once CI has run on this PR:
 
 ```bash
-gh pr checks --json name --jq '.[].name'          # the real context string
+gh pr view --json statusCheckRollup \
+  --jq '[.statusCheckRollup[] | (.name // .context)] | unique'   # real context strings
 for B in "$BASE" "$INTEGRATION_BRANCH"; do
   [[ -n "$B" ]] || continue
   gh api "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" --jq '.contexts'
