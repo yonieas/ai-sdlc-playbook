@@ -22,13 +22,32 @@ context and hand back a short report, so your window stays a scheduler's window.
 
 You hold only: the subtask list, the verdicts, and the GAP list.
 
+## Context budget
+
+**Stay under 20% of your window.** The budget is the reason this skill exists: a
+session that fills up with contract text, diffs, or raw test output spends it
+before the last subtask.
+
+- **The contract is not yours to read.** `docs/Requirements.md` and
+  `docs/Architecture.md` go to the implementer and the reviewers. Your plan
+  lines carry the `AC-n` ids; hand those over instead of re-reading the
+  criteria.
+- **A compaction summary ends this session.** When one appears, you are past the
+  budget: finish the current subtask, commit, and stop with the position. Rerun
+  `/skill:build`; it resumes at the first box that is neither ticked nor
+  deferred, and a fresh session costs only the system prompt.
+- **The hard cap is opt-in.** `omp --config .omp/context-budget.yml` sets a 20%
+  maintenance threshold with a smaller recent window. The two settings travel
+  together: at 20% on a 128k window the default recent window leaves no room for
+  the summary. The implementer and reviewer agents are exempted at 90%, so the
+  cap lands on the scheduler, not on the work.
+
 ## Resume first
 
 Before anything, work out where you are. There is no state file — the answer is
 on disk.
 
-1. Read `.omp/project-profile.md`, `.omp/RULES.md`, `docs/Requirements.md`,
-   `docs/Architecture.md`
+1. Read `.omp/project-profile.md` and `.omp/RULES.md`
 2. Read `docs/plans/<slug>.md` for the current `feat/<slug>` branch — **the
    first box that is neither ticked nor deferred is the position**. The path
    comes from the branch, so a worktree cannot read another feature's plan;

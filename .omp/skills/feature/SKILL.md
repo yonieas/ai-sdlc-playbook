@@ -30,6 +30,10 @@ at gate 1, and this command carries the work to a merge.
 Read each file and follow it. Do not skip a gate and do not summarize one into
 the next.
 
+This command keeps every gate in one window. For the orchestrator's context
+budget, run gate 2 with `/skill:plan`, then start a fresh session for
+`/skill:build`: the plan is the position, and the remaining gates need no human.
+
 1. `.omp/skills/plan/SKILL.md` — gates 1-2: contract, ambiguity gate,
    architecture, GitHub issues, checklist, branch.
 2. `.omp/skills/build/SKILL.md` — gates 3-4: implement, validate, commit, per
@@ -48,6 +52,8 @@ Stop and report when one of these happens:
   the answers
 - a subtask fails three times — revise the plan, then resume; stop only if the
   contract is wrong
+- a compaction summary appears in the build session — the budget is spent; finish
+  the subtask, commit, report the position, and restart with `/skill:build`
 - a review FAIL cannot be fixed inside the frozen contract
 - CI is red for a reason outside the diff — reproduce it and report
 - branch protection refuses the merge

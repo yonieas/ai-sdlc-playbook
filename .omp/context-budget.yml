@@ -1,0 +1,30 @@
+# Orchestrator context budget — opt-in, not loaded by default.
+#
+#   omp --config .omp/context-budget.yml
+#
+# Keep the main session under 20% of its window. The orchestrator is already a
+# scheduler; this makes the cap real.
+#
+# thresholdPercent triggers context maintenance at 20% of the model window.
+# keepRecentTokens is lowered from 20000 because that default alone exceeds the
+# post-pass target (80% of the threshold) on a 128k window, and maintenance
+# cannot make progress when it cannot keep that much recent history.
+#
+# Subagents read the parent's live thresholds, so the entries below put
+# implementers, validators and reviewers back on a late trigger; without them a
+# subtask would compact at 20%. No per-agent recent-window setting exists, so
+# keepRecentTokens still applies to them — only when their own 90% trigger
+# fires, which is the point where they are out of room anyway.
+compaction:
+  thresholdPercent: 20
+  keepRecentTokens: 6000
+
+task:
+  agentCompactionThresholdOverrides:
+    task: "90%"
+    implementer: "90%"
+    validator: "90%"
+    spec-reviewer: "90%"
+    standards-reviewer: "90%"
+    security-reviewer: "90%"
+    ponytail-reviewer: "90%"
