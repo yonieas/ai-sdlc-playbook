@@ -6,18 +6,15 @@
 # scheduler; this makes the cap real.
 #
 # thresholdPercent triggers context maintenance at 20% of the model window.
-# keepRecentTokens is lowered from 20000 because that default alone exceeds the
-# post-pass target (80% of the threshold) on a 128k window, and maintenance
-# cannot make progress when it cannot keep that much recent history.
+# keepRecentTokens stays at omp's default: the runtime clamps the recent window
+# to the post-pass target, so the default does not block progress on a 128k
+# window.
 #
 # Subagents read the parent's live thresholds, so the entries below put
 # implementers, validators and reviewers back on a late trigger; without them a
-# subtask would compact at 20%. No per-agent recent-window setting exists, so
-# keepRecentTokens still applies to them — only when their own 90% trigger
-# fires, which is the point where they are out of room anyway.
+# subtask would compact at 20%.
 compaction:
   thresholdPercent: 20
-  keepRecentTokens: 6000
 
 task:
   agentCompactionThresholdOverrides:

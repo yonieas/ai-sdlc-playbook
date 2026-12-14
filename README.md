@@ -109,6 +109,7 @@ diff -u docs/SDLC.md "$PLAYBOOK/docs/SDLC.md"
 
 rsync -an "$PLAYBOOK/.omp/skills/" .omp/skills/        # preview
 rsync -a  "$PLAYBOOK/.omp/skills/" .omp/skills/
+rsync -a  "$PLAYBOOK/.omp/context-budget.yml" .omp/
 rsync -a  "$PLAYBOOK/.omp/agents/validator.md" \
           "$PLAYBOOK/.omp/agents/standards-reviewer.md" \
           "$PLAYBOOK/.omp/agents/spec-reviewer.md" .omp/agents/
@@ -333,17 +334,13 @@ subtask), and **ship** (four reviews, CI, merge, deploy or CI only).
   the diff, or a failed deploy stops the run.
 
 **Context budget.** `/skill:feature` keeps every gate in one window. For a 20%
-cap on the orchestrator, run `/skill:plan` first, then start a fresh session
-with the overlay and run `/skill:build`:
+cap on the orchestrator, run `/skill:plan` and tell it the build session is
+budgeted (it stops after the plan), then start a fresh session and run
+`/skill:build`:
 
 ```bash
 omp --config .omp/context-budget.yml
 ```
-
-The overlay sets a 20% compaction threshold with a smaller recent window, and
-exempts the implementer and reviewer agents at 90%. A compaction summary in the
-build session means the budget is spent: it commits the current subtask and
-stops, and the next `/skill:build` resumes from the plan.
 
 **A three-failure stop is not a bug.** Three consecutive failures on one subtask
 means the plan is wrong, not the attempt. If the contract holds, it revises the

@@ -24,23 +24,17 @@ You hold only: the subtask list, the verdicts, and the GAP list.
 
 ## Context budget
 
-**Stay under 20% of your window.** The budget is the reason this skill exists: a
-session that fills up with contract text, diffs, or raw test output spends it
-before the last subtask.
+**Stay under 20% of your window.**
 
 - **The contract is not yours to read.** `docs/Requirements.md` and
   `docs/Architecture.md` go to the implementer and the reviewers. Your plan
   lines carry the `AC-n` ids; hand those over instead of re-reading the
   criteria.
-- **A compaction summary ends this session.** When one appears, you are past the
-  budget: finish the current subtask, commit, and stop with the position. Rerun
-  `/skill:build`; it resumes at the first box that is neither ticked nor
-  deferred, and a fresh session costs only the system prompt.
+- **A compaction summary ends this session.** When one appears, finish the
+  current subtask, commit, and stop with the position. Rerun `/skill:build`.
 - **The hard cap is opt-in.** `omp --config .omp/context-budget.yml` sets a 20%
-  maintenance threshold with a smaller recent window. The two settings travel
-  together: at 20% on a 128k window the default recent window leaves no room for
-  the summary. The implementer and reviewer agents are exempted at 90%, so the
-  cap lands on the scheduler, not on the work.
+  maintenance threshold and exempts the implementer and reviewer agents at 90%,
+  so the cap lands on the scheduler, not on the work.
 
 ## Resume first
 

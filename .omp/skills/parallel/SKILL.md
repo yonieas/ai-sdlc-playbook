@@ -111,7 +111,7 @@ unticked box, `/skill:ship` gates 5–6 once the checklist is done — not the f
 
 ```bash
 herdr agent start w-<short> --kind omp --pane <pane-id> -- \
-  --config <worktree>/.omp/context-budget.yml
+  --config "<worktree>/.omp/context-budget.yml"
 ```
 
 This session is post-plan, so the cap is safe here: it reads the plan, not the
@@ -156,5 +156,5 @@ worker commit touching the contract files (`docs/Requirements.md`, `CONTEXT.md`,
 - Never `--admin`, never a direct push, never merge on red or pending.
 - Keep focus in the coordinator pane (`--no-focus`).
 - The default single-feature path (`/skill:feature`) is unchanged.
-- A budget stop restarts fresh from the plan; only a crash or a dirty tree is a
-  park for a human.
+- A budget stop restarts fresh from the plan; every other stop keeps §7's park
+  rule.
