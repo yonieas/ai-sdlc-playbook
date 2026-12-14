@@ -1,8 +1,9 @@
 name: Playbook self-check
 
 # The playbook source repo has no project stack to verify. This runs the
-# playbook's own machinery tests instead. Copied projects keep a different
-# repository name, so the job skips there; their gate is ci.yml.
+# playbook's own machinery tests instead, and feature PRs get the plan
+# checkpoint. Copied projects keep a different repository name, so the jobs skip
+# there; their gate is ci.yml.
 on:
   push:
   pull_request:
@@ -16,3 +17,20 @@ jobs:
 
       - name: playbook self-check
         run: bash scripts/test.sh
+
+  plan:
+    # Feature PRs only: main carries no plan, and a chore branch has no plan
+    # path. Full history so the tick-to-commit range resolves.
+    if: ${{ github.event.repository.name == 'ai-sdlc-playbook' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: plan checkpoint
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          git switch -c "$BRANCH"
+          bash .omp/hooks/session-start.sh --check
