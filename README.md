@@ -229,9 +229,9 @@ RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_g
 if [[ -n "$RELEASE_BRANCH" ]]; then
   git switch -c "$RELEASE_BRANCH" "$INTEGRATION_BRANCH"
   git push -u origin "$RELEASE_BRANCH"
-  gh api -X PUT "repos/{owner}/{repo}/branches/$RELEASE_BRANCH/protection" \
-    -F "enforce_admins=true" \
-    -F "required_pull_request_reviews[required_approving_review_count]=0"
+  gh api -X PUT "repos/{owner}/{repo}/branches/$RELEASE_BRANCH/protection" --input - <<'JSON'
+{"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":0},"required_status_checks":null,"restrictions":null}
+JSON
   git switch "$INTEGRATION_BRANCH"
 fi
 ```

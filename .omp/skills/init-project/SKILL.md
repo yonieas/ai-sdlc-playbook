@@ -241,14 +241,17 @@ fi
 Then protect `$INTEGRATION_BRANCH` and, when set, `$RELEASE_BRANCH` — this is the
 machine enforcement for the autonomous merge, and it is the reason this step is
 automated rather than left to a checklist.
-`gh api` substitutes `{owner}` and `{repo}` (not `:owner`/`:repo`), and `-F`
-sends correct types:
+`gh api` substitutes `{owner}` and `{repo}` (not `:owner`/`:repo`). Send the
+body with `--input -` and name all four fields: GitHub rejects a body that omits
+`required_status_checks` or `restrictions` with HTTP 422, although its docs show
+them as optional. Required checks stay `null` here — the context name cannot be
+known until CI has run, below.
 
 ```bash
 for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
-  gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" \
-    -F "enforce_admins=true" \
-    -F "required_pull_request_reviews[required_approving_review_count]=0"
+  gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" --input - <<'JSON'
+{"enforce_admins":true,"required_pull_request_reviews":{"required_approving_review_count":0},"required_status_checks":null,"restrictions":null}
+JSON
 done
 ```
 
@@ -263,7 +266,8 @@ to both branches, because feature PRs are tested against the release branch and
 the promotion PR against the integration branch:
 
 ```bash
-gh pr checks --json name --jq '.[].name'          # the real context string
+gh pr view --json statusCheckRollup \
+  --jq '[.statusCheckRollup[] | (.name // .context)] | unique'   # real context strings
 for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
   gh api -X PATCH "repos/{owner}/{repo}/branches/$B/protection/required_status_checks" \
     -F "strict=true" -f "contexts[]=<the name printed above>"

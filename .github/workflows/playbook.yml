@@ -19,9 +19,9 @@ jobs:
         run: bash scripts/test.sh
 
   plan:
-    # Feature PRs only: main carries no plan, and a chore branch has no plan
-    # path. Full history so the tick-to-commit range resolves.
-    if: ${{ github.event.repository.name == 'ai-sdlc-playbook' && github.event_name == 'pull_request' && startsWith(github.head_ref, 'feat/') }}
+    # Change branches only: feat, fix and chore all carry a plan path. Full
+    # history so the tick-to-commit range resolves.
+    if: ${{ github.event.repository.name == 'ai-sdlc-playbook' && github.event_name == 'pull_request' && (startsWith(github.head_ref, 'feat/') || startsWith(github.head_ref, 'fix/') || startsWith(github.head_ref, 'chore/')) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
