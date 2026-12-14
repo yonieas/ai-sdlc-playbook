@@ -205,28 +205,35 @@ git commit -m "chore(workflow): adopt autonomous feature flow"
 
 **5. Open the PR against the integration branch.**
 
-If the profile sets `release_branch`, create and push it first — an adopter that
-skips this leaves `/skill:plan` with no base to cut from:
+```bash
+git push -u origin chore/adopt-feature-flow
+INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
+gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
+```
+
+**6. Verify after the merge, then create the release branch.**
+
+The release branch must start **after** this PR merges: cut earlier, it would not
+contain the `release_branch` value this PR adds, and features cut from it would
+read the old empty profile and bypass the release flow.
 
 ```bash
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
 INTEGRATION_BRANCH="${INTEGRATION_BRANCH:-main}"
-RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
-if [[ -n "$RELEASE_BRANCH" ]]; then
-  git show-ref --verify --quiet "refs/heads/$RELEASE_BRANCH" \
-    || git switch -c "$RELEASE_BRANCH" "$INTEGRATION_BRANCH"
-  git push -u origin "$RELEASE_BRANCH"
-  git switch chore/adopt-feature-flow
-fi
-git push -u origin chore/adopt-feature-flow
-gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
-```
+git switch "$INTEGRATION_BRANCH" && git pull --ff-only origin "$INTEGRATION_BRANCH"
 
-**6. Verify after the merge.**
-
-```bash
 bash scripts/test.sh
 ls .omp/skills/feature/SKILL.md
+
+RELEASE_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get release_branch)"
+if [[ -n "$RELEASE_BRANCH" ]]; then
+  git switch -c "$RELEASE_BRANCH" "$INTEGRATION_BRANCH"
+  git push -u origin "$RELEASE_BRANCH"
+  gh api -X PUT "repos/{owner}/{repo}/branches/$RELEASE_BRANCH/protection" \
+    -F "enforce_admins=true" \
+    -F "required_pull_request_reviews[required_approving_review_count]=0"
+  git switch "$INTEGRATION_BRANCH"
+fi
 ```
 
 Then start `omp` from the repo root (the hooks and project config are
