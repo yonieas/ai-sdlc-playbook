@@ -13,3 +13,6 @@ dist/
 .next/
 coverage/
 *.log
+
+# Staged third-party skill candidates; review before install.
+.omp/skill-candidates/

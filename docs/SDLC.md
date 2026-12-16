@@ -38,9 +38,11 @@ Four directories carry the workflow:
   dispatch them by name with the `task` tool; omp discovers them from
   `.omp/agents/`.
 - `.omp/skills/*/SKILL.md` — the seven workflow skills, of which `/skill:parallel`
-  is optional and herdr-only. `hide: true` keeps them
-  out of the model's skill catalog while leaving `/skill:<name>` reachable, which
-  is the omp equivalent of a user-invoked-only command.
+  is optional and herdr-only, plus the optional setup helper
+  `/skill:adopt-skill` for vendoring stack-reference skills. It is not a gate.
+  `hide: true` keeps them out of the model's skill catalog while leaving
+  `/skill:<name>` reachable, which is the omp equivalent of a user-invoked-only
+  command.
 - `.omp/hooks/pre/workflow.ts` — the event bridge. It maps `session_start`,
   `tool_call`, and `assistant_message` onto the shell scripts beside it, which
   keep the logic and the tests.
