@@ -339,3 +339,5 @@ definition of ready already answered that.
 - **When the coordinator owns the merge (parallel mode), stop after gate 6**
   and report the draft PR — gate 7 belongs to the coordinator, because two
   workers merging at once race the single protected base branch.
+
+## Gotchas

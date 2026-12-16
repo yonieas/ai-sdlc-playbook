@@ -332,3 +332,5 @@ Print exactly:
   renamed or merged, and whether the scaffold was adapted for a non-pnpm stack
 - the commands to run next: `/skill:grilling` and `/skill:domain-modeling`, then
   `/skill:feature`
+
+## Gotchas

@@ -60,3 +60,5 @@ criteria found missing or partial.
 - **Do not report style, security, or complexity** — those are other reviewers'
   axes, and duplicating them wastes the parallelism.
 - **If every criterion is met, say PASS plainly.** Do not invent a gap.
+
+## Gotchas

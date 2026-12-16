@@ -8,6 +8,7 @@
  *   session_start     -> session-start.sh        (progress read-out; clear a
  *                                                  new validator's stale token)
  *   tool_call         -> commit-gate.sh          (block `git commit` without a verdict)
+ *                        destructive-gate.sh     (block direct destructive commands)
  *   assistant_message -> validator-sentinel.sh   (record the validator's PASS hash)
  *
  * `assistant_message` rather than `agent_end`: agent-core invokes the event
@@ -75,19 +76,21 @@ export default function workflow(pi) {
 		const command = String(event.input?.command ?? "");
 		if (!command.trim()) return;
 
-		const result = await pi.exec("bash", [`${HOOKS}/commit-gate.sh`, command], {
-			cwd: ctx.cwd,
-			timeout: 15000,
-		});
-		if (result.code === 0) return;
+		for (const gate of ["commit-gate.sh", "destructive-gate.sh"]) {
+			const result = await pi.exec("bash", [`${HOOKS}/${gate}`, command], {
+				cwd: ctx.cwd,
+				timeout: 15000,
+			});
+			if (result.code === 0) continue;
 
-		// Any non-zero is a refusal, not just the script's 2: a missing script,
-		// a crash, or a timeout must not turn into an open gate.
-		const reason =
-			result.stderr.trim() ||
-			result.stdout.trim() ||
-			"Blocked: the commit gate could not verify this change.";
-		return { block: true, reason };
+			// Any non-zero is a refusal, not just the script's 2: a missing script,
+			// a crash, or a timeout must not turn into an open gate.
+			const reason =
+				result.stderr.trim() ||
+				result.stdout.trim() ||
+				"Blocked: the workflow gate could not verify this command.";
+			return { block: true, reason };
+		}
 	});
 
 	pi.on("assistant_message", async (event, ctx) => {

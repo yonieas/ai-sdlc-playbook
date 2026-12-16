@@ -196,3 +196,5 @@ already kept the full log and printed its path.
 - **Do not pad the GAP list.** A GAP is something gate 7 must fix or file, not
   every imperfection you can find.
 - **Do not re-run a failing layer hoping for a different result.** Report it.
+
+## Gotchas

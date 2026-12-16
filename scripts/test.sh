@@ -27,6 +27,7 @@ run() {
 run "verification wrapper contract" bash scripts/verify/run.sh --selftest
 run "new-test file selection"        bash scripts/verify/new-tests.sh --selftest
 run "commit gate behaviour"          bash .omp/hooks/test_gate.sh
+run "destructive gate behaviour"     bash .omp/hooks/test_destructive_gate.sh
 run "progress tracking"              bash .omp/hooks/session-start.sh --selftest
 run "skill shell snippets"           bash scripts/test-skill-snippets.sh
 run "CI is in sync with layers.conf" python3 scripts/verify/generate-ci.py --check

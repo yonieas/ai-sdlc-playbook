@@ -76,3 +76,5 @@ Severity is about exploitability, not tidiness:
 - **Do not pad.** A clean diff is a PASS. Three vague LOWs waste the human's
   attention and train them to skim your output.
 - **If the diff is docs or test-only**, say so and PASS without ceremony.
+
+## Gotchas

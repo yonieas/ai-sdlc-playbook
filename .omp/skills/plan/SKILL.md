@@ -322,3 +322,5 @@ stop here instead: report the plan path and subtasks. The next session runs
 
 If this is a resumed feature (step 7), skip the printing and continue to
 `/skill:build`.
+
+## Gotchas

@@ -178,3 +178,5 @@ next version-line command. State that the release branch was kept.
 - **One release at a time.** Do not run this while a feature PR is open against
   the same release branch; that merge would land after the promotion and silently
   belong to the next one.
+
+## Gotchas

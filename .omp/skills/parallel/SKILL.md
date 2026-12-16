@@ -173,3 +173,5 @@ worker commit touching the contract files (`docs/Requirements.md`, `CONTEXT.md`,
   coordinator has merged every feature, and only on the human's command.
 - A budget stop restarts fresh from the plan; every other stop keeps §7's park
   rule.
+
+## Gotchas

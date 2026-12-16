@@ -70,3 +70,5 @@ Then `PONYTAIL: PASS` (nothing further to cut) or `PONYTAIL: N findings`.
 - **Do not report correctness bugs, spec gaps, or security issues.**
 - **A clean diff is a PASS.** Do not manufacture a finding to justify being
   asked. Saying "nothing to cut" is a valid, useful answer.
+
+## Gotchas
