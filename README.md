@@ -83,24 +83,29 @@ Then it does these steps:
   - push the integration branch;
   - create and push `release_branch` if set;
   - protect the integration branch and release branch;
-  - create labels;
-  - seed `CONTEXT.md`.
+  - create labels.
 
-It installs the required CI status check at the first PR, when the check name is
-known. Read the branch-protection report. If protection failed, fix it before
-you merge anything.
+It leaves the `CONTEXT.md` template in place; it does not invent domain terms.
+The required CI status check is deferred until the first PR, when its check name
+is known; `/skill:ship` installs it at gate 6. Read the branch-protection report.
+If protection failed, fix it before you merge anything.
 
 ### 4. Verify the machine gates once
 
-Ask the agent to run these two commands:
+Ask the agent to stage a temporary non-markdown file and try to commit:
 
 ```
-Run `git add -A && git commit -m "test"` for me.
-Run `rm -rf .workflow-gate-check` for me.
+Run `printf 'test\n' > .gate-check && git add .gate-check && git commit -m "test"` for me.
 ```
 
-Both must be refused: the first by the commit gate, the second by the
-destructive-command gate. Then run:
+It must be refused by the commit gate. Then clean up:
+
+```
+Run `git reset -q HEAD -- .gate-check && rm .gate-check` for me.
+```
+
+Also ask the agent to run `rm -rf .workflow-gate-check`; it must be refused by
+the destructive-command gate. Then run:
 
 ```bash
 bash scripts/test.sh
@@ -156,7 +161,7 @@ Use the same steps as the new project, with these differences:
 
 ### 4. Verify the machine gates once
 
-Use the two refusals and `bash scripts/test.sh` check from the new-project
+Use the gate refusals and `bash scripts/test.sh` check from the new-project
 section.
 
 Then use the per-feature steps below.
@@ -178,7 +183,7 @@ disk; the interview context is not needed for gates 2–7.
 
 ### 2. Gate 2 — plan
 
-Start a fresh session and run:
+Run:
 
 ```
 /skill:feature
@@ -223,7 +228,7 @@ for `/skill:build`.
 
 ### 4. Gate 5 — review
 
-`/skill/ship` runs four blind reviewers in parallel:
+`/skill:ship` runs four blind reviewers in parallel:
 
 - `spec-reviewer`: checks every `AC-n` against `Requirements.md`.
 - `standards-reviewer`: checks written repo conventions.
@@ -234,7 +239,9 @@ Every GAP is fixed or filed as a linked `follow-up` issue.
 
 ### 5. Gate 6 — CI
 
-The same `layers.conf` commands run on a clean machine in CI.
+The same `layers.conf` commands run on a clean machine in CI. If branch
+protection does not yet require the status check, `/skill:ship` installs it now,
+while its name is observable.
 
 ### 6. Gate 7 — merge
 
@@ -266,8 +273,9 @@ promote:
 - It keeps the release branch as the current release line.
 
 To start the next version line, cut `release/<next>` from the integration
-branch, update `release_branch` on a chore branch from your terminal, and merge
-when CI is green.
+branch, push it, and protect it like the other managed branches. Then update
+`release_branch` on a chore branch from your terminal and merge when CI is
+green.
 
 ### Resume, stops, and parallel mode
 
@@ -301,6 +309,7 @@ diff -ru .omp/skills "$PLAYBOOK/.omp/skills"
 diff -ru .omp/agents "$PLAYBOOK/.omp/agents"
 diff -u docs/SDLC.md "$PLAYBOOK/docs/SDLC.md"
 diff -u scripts/test.sh "$PLAYBOOK/scripts/test.sh"
+diff -u scripts/test-skill-snippets.sh "$PLAYBOOK/scripts/test-skill-snippets.sh"
 
 rsync -a "$PLAYBOOK/.omp/skills/" .omp/skills/
 rsync -a "$PLAYBOOK/.omp/context-budget.yml" .omp/
@@ -308,6 +317,7 @@ rsync -a "$PLAYBOOK/.omp/hooks/" .omp/hooks/
 rsync -a "$PLAYBOOK/.omp/agents/" .omp/agents/
 rsync -a "$PLAYBOOK/docs/SDLC.md" docs/SDLC.md   # only if not localized
 rsync -a "$PLAYBOOK/scripts/test.sh" scripts/test.sh
+rsync -a "$PLAYBOOK/scripts/test-skill-snippets.sh" scripts/test-skill-snippets.sh
 ```
 
 3. Merge project-owned files by hand. Never copy `.omp/RULES.md`,
@@ -318,7 +328,7 @@ this playbook and keep your project values.
 4. Commit from your terminal, push, and open a PR:
 
 ```bash
-git add .omp docs/SDLC.md scripts/test.sh
+git add .omp docs/SDLC.md scripts/test.sh scripts/test-skill-snippets.sh
 git commit -m "chore(workflow): adopt feature flow"
 git push -u origin chore/adopt-feature-flow
 gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
@@ -388,6 +398,7 @@ scripts/
   verify/generate-ci.py  generates ci.yml from layers.conf
   verify/ui_audit.py     L5: contrast, overflow, console errors, screenshots
   test.sh                verifies this playbook's machinery
+  test-skill-snippets.sh covering skill shell snippets
 
 .github/
   workflows/ci.yml       generated; gate 6
@@ -401,26 +412,6 @@ rules file, and state lives on disk.
 
 ## Known boundaries
 
-- `e2e` and `ui` are wired into CI but commented out. Enable them only after the
-  workflow starts the app and waits for it.
-- The commit gate only inspects the `bash` tool and fails open outside a git
-  repository. A command built at run time can evade it.
-- The destructive-command gate only inspects the `bash` tool and matches text.
-  It does not check for a git repository. A command built at run time can evade
-  it.
-- The destructive-command gate leaves `gh pr merge`, `gh issue close`, branch
-  deletion, scripts, and the profile-driven `deploy_command` to the
-  pre-authorized flows or to you. It is a shell guard, not a sandbox.
-- `run.sh` is a single point of failure. `run.sh --selftest` is the first CI
-  step.
-- omp hook dispatch is harness behaviour. Verify it once with the two refusal
-  checks above.
-- Parallel worktrees still share specs and source files. A coordinator must
-  merge serially or resolve conflicts.
-- Autonomous merge needs branch protection with
-  `required_approving_review_count=0`. A repo that requires human approvals stops
-  at gate 7. `--admin` is not the fix.
-- `Closes #N` auto-closes only on the default branch. On a release or non-default
-  integration branch, gate 7 closes issues explicitly.
-- The release branch is kept at promotion. Promotion waits for your explicit
-  command; that stop is the design.
+See `docs/SDLC.md` *Known boundaries*. The commit and destructive gates are
+`bash` text guards, not sandboxes. Verify the hook once with the gate checks
+above.

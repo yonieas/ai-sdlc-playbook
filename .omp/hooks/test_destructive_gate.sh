@@ -36,7 +36,7 @@ expect_deny() {
 }
 
 # --- 1. ordinary commands pass ----------------------------------------------
-for cmd in 'pnpm test' 'git status' 'git push -u origin feat/x' '' \
+for cmd in 'pnpm test'   'git status' 'git -P status' 'git push -u origin feat/x' '' \
   'git push -u origin "$INTEGRATION_BRANCH"' \
   'git push -u origin "$RELEASE_BRANCH"' \
   'git push origin --delete old-branch' \
@@ -58,15 +58,24 @@ for cmd in 'git push --force' \
   'git push --force-with-lease origin feat/x' \
   'git push origin +main' \
   'git -C repo push --force origin main' \
+  'git -P push --force origin main' \
+  'git --no-replace-objects push -f origin main' \
   'git push -uf origin main' \
   'rm -rf /tmp/x' \
   'rm -fr build' \
+  'rm -Rf /tmp/x' \
+  'rm -R -f dist' \
   'rm -r -f dist' \
   'rm --recursive --force dir' \
   'docker compose down -v' \
+  'docker compose down --volumes=true' \
   'docker-compose down -v' \
   'psql -c "DROP TABLE users"' \
+  'psql -c '\''DROP/**/TABLE users'\''' \
+  'psql -c "DROP MATERIALIZED VIEW v"' \
+  'mysql -e "DROP TEMPORARY TABLE t"' \
   'mysql -e "TRUNCATE TABLE users"' \
+  'pgcli -c "DROP TABLE users"' \
   'sqlite3 app.db "DELETE FROM users"' \
   'echo ok && rm -rf build' \
   'sh -c "rm -rf /"' \

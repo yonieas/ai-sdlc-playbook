@@ -290,16 +290,20 @@ too, so a hung gate is shut, not open. That is why the gate does no network or
 test work; it hashes a diff and exits.
 
 **Destructive-command gate.** `destructive-gate.sh` runs beside the commit gate
-on every `bash` tool call and refuses direct destructive commands: force-push,
-recursive `rm`, `docker compose down -v`, and destructive SQL through a DB
-client. It has no authorization token — these are actions a human runs in their
-own terminal. Commands the workflow pre-authorizes pass by construction: the
-non-force `git push` calls, `gh pr merge` (with `--delete-branch`), and
-`gh issue close` used by `/skill:init-project`, `/skill:ship`, and
-`/skill:release`. Branch deletion via `git push origin --delete` and
-`deploy_command` are deliberately outside it: the former cannot be told apart
-from an arbitrary delete by text alone, and the latter runs through a variable.
-The gate is a shell guard, not a sandbox — a command assembled at run time can
+on every `bash` tool call. It refuses best-effort matches for direct destructive
+commands: force-push, recursive forced `rm` (`-r`/`-R` with `-f`),
+`docker compose down -v`, and destructive SQL through recognized DB clients
+(`DROP`/`TRUNCATE`/`DELETE FROM`, ignoring SQL comments). It has no
+authorization token — these are actions a human runs in their own terminal.
+Commands the workflow pre-authorizes pass by construction: the non-force
+`git push` calls, `gh pr merge` (with `--delete-branch`), and `gh issue close`
+used by `/skill:init-project`, `/skill:ship`, and `/skill:release`. Branch
+deletion via `git push origin --delete` is deliberately outside it: a text
+matcher cannot tell a merged change branch from an arbitrary delete.
+`deploy_command` is not guaranteed to be inspected: the skills may run it
+through a variable, and a literal run that matches a blocked shape is refused.
+The gate is a best-effort shell text guard, not a sandbox — a command assembled
+at run time, an unrecognized option spelling, or an unrecognized DB client can
 evade it, same boundary as the commit gate.
 
 **Branch protection.** The integration branch — and the release branch when one
@@ -525,10 +529,12 @@ stop leaning on it.
   because every new exception reopens a wrapper hole.
 - The destructive-command gate has the same `bash`-only, text-matching boundary.
   It does not block branch deletion (`git push origin --delete`), merges, or
-  issue closes because the workflow pre-authorizes them, and it does not inspect
-  `deploy_command`, which the skills run through a variable. Scripts are not
-  inspected either: `bash scripts/verify/run.sh integration` passes without its
-  contents being read.
+  issue closes because the workflow pre-authorizes them. It recognizes a finite
+  list of DB clients and option spellings. `deploy_command` may run through a
+  variable, so its contents are not inspected when expanded that way; a literal
+  run that matches a blocked shape is refused. Scripts are not inspected either:
+  `bash scripts/verify/run.sh integration` passes without its contents being
+  read.
 - The autonomous merge needs branch protection that lets the PR author merge:
   `required_approving_review_count=0`. An org that requires approvals stops the
   run at gate 7 by design — `gh pr merge --admin` is not the workaround, because

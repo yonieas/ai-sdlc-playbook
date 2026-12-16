@@ -7,10 +7,11 @@
 # destructive shapes the workflow never pre-authorizes:
 #
 #   - `git push` with --force / -f / --force-with-lease / a `+ref` refspec
-#   - `rm -rf` / `rm -fr` / `rm -r -f` / `rm --recursive --force`
-#   - `docker compose down -v` / `docker-compose down -v`
-#   - a DB client carrying DROP TABLE/DATABASE/SCHEMA/INDEX/VIEW/USER/ROLE,
-#     TRUNCATE, or DELETE FROM
+#   - recursive forced `rm` (`-r`/`-R` plus `-f`, long forms too)
+#   - `docker compose down -v` / `docker-compose down -v` (and `=true` forms)
+#   - a recognized DB client carrying DROP TABLE/DATABASE/SCHEMA/INDEX/VIEW/
+#     USER/ROLE (including TEMPORARY/MATERIALIZED forms), TRUNCATE, or DELETE
+#     FROM; SQL comments are ignored before matching
 #
 # Pre-authorized flows pass by construction and are pinned as allow cases in
 # test_destructive_gate.sh:
@@ -21,14 +22,16 @@
 #   - `gh label create ... --force` (not a git push)
 #   - branch deletion via `git push origin --delete` is deliberately NOT blocked:
 #     a text matcher cannot tell a merged change branch from an arbitrary one.
-#   - `deploy_command` is not inspected: the skills run it through a variable.
+#   - `deploy_command` may run through a variable, so its contents are not
+#     inspected when expanded that way; a literal run that matches a blocked
+#     shape is refused.
 #   - scripts are not inspected: the hook sees the wrapper command, not contents.
 #
 # Mention allowance mirrors commit-gate.sh: a dangerous phrase that lives only
 # inside quotes passes when the unquoted shape is a simple reader or a git
-# commit. Everything else that matches is refused. This gate is a shell guard,
-# not a sandbox; a runtime-assembled command can still evade it, same boundary
-# as the commit gate.
+# commit. Everything else that matches is refused. This gate is a best-effort
+# shell text guard, not a sandbox: a runtime-assembled command, an unrecognized
+# option spelling, or an unrecognized DB client can still evade it.
 #
 # USAGE: destructive-gate.sh "<the bash command about to run>"
 # Exit 0 = allow, 2 = deny (reason on stderr).
@@ -71,6 +74,21 @@ is_sep() {
   return 1
 }
 
+git_subcommand_index() {
+  local -a w; read -r -a w <<< "$1" || true
+  local i="$2" n=${#w[@]} j
+  j=$((i + 1))
+  while ((j < n)); do
+    case "${w[j]}" in
+      -C|-c|--git-dir|--work-tree|--exec-path|--namespace|\
+      --config-env|--super-prefix|--attr-source) j=$((j + 2)) ;;
+      -*) j=$((j + 1)) ;;
+      *) printf '%s' "$j"; return 0 ;;
+    esac
+  done
+  return 1
+}
+
 has_force_push() {
   local -a w; read -r -a w <<< "$1" || true
   local i j n=${#w[@]} tok base
@@ -78,23 +96,15 @@ has_force_push() {
     base="${w[i]##*/}"
     base="${base##*[^[:alnum:]_-]}"
     [[ "$base" == git ]] || continue
-    j=$((i + 1))
-    while ((j < n)); do
-      case "${w[j]}" in
-        -C|-c|--git-dir|--work-tree|--exec-path|--namespace) j=$((j + 2)) ;;
-        --git-dir=*|--work-tree=*|--exec-path=*|--namespace=*|--no-pager|--bare|\
-        --no-optional-locks|--paginate|-p) j=$((j + 1)) ;;
-        *) break ;;
-      esac
-    done
+    j="$(git_subcommand_index "$1" "$i")" || continue
     [[ "${w[j]:-}" == push ]] || continue
     j=$((j + 1))
     while ((j < n)); do
       tok="${w[j]}"
       is_sep "$tok" && break
       case "$tok" in
-        --force|--force=*|--force-with-lease|--force-with-lease=*|\
-        --force-if-includes|--force-if-includes=*) return 0 ;;
+        --force|--force-with-lease|--force-with-lease=*|\
+        --force-if-includes) return 0 ;;
       esac
       if [[ "$tok" == -* && "$tok" != --* && "$tok" == *f* ]]; then return 0; fi
       if [[ "$tok" == +?* ]]; then return 0; fi
@@ -114,7 +124,7 @@ has_rm_rf() {
     while ((j < n)); do
       tok="${w[j]}"
       is_sep "$tok" && break
-      if [[ "$tok" == --recursive || ( "$tok" == -* && "$tok" != --* && "$tok" == *r* ) ]]; then rec=1; fi
+      if [[ "$tok" == --recursive || ( "$tok" == -* && "$tok" != --* && ( "$tok" == *r* || "$tok" == *R* ) ) ]]; then rec=1; fi
       if [[ "$tok" == --force || ( "$tok" == -* && "$tok" != --* && "$tok" == *f* ) ]]; then force=1; fi
       j=$((j + 1))
     done
@@ -146,7 +156,7 @@ has_compose_down_v() {
       tok="${w[j]}"
       is_sep "$tok" && break
       if [[ "$tok" == down ]]; then down=1; fi
-      if ((down)) && [[ "$tok" == -v || "$tok" == --volumes ]]; then return 0; fi
+      if ((down)) && [[ "$tok" == -v || "$tok" == -v=* || "$tok" == --volumes || "$tok" == --volumes=* ]]; then return 0; fi
       j=$((j + 1))
     done
   done
@@ -155,17 +165,21 @@ has_compose_down_v() {
 
 has_sql_destructive() {
   local -a w; read -r -a w <<< "$1" || true
-  local client=0 tok
+  local client=0 tok sql="$1"
   for tok in "${w[@]}"; do
     tok="${tok##*/}"
     tok="${tok##*[^[:alnum:]_-]}"
     case "$tok" in
-      psql|mysql|mariadb|sqlite3|sqlcmd) client=1 ;;
+      psql|pgcli|mysql|mariadb|sqlite3|sqlite|duckdb|cockroach|sqlcmd|clickhouse-client)
+        client=1 ;;
     esac
   done
   ((client)) || return 1
-  printf '%s' "$1" \
-    | grep -qiE '(^|[^[:alnum:]_])(drop[[:space:]]+(table|database|schema|index|view|user|role)|truncate([[:space:]]|$)|delete[[:space:]]+from)'
+  while [[ "$sql" =~ /\*([^*]|\*+[^*/])*\*/ ]]; do
+    sql="${sql/"${BASH_REMATCH[0]}"/ }"
+  done
+  printf '%s' "$sql" \
+    | grep -qiE '(^|[^[:alnum:]_])(drop[[:space:]]+((temporary|materialized)[[:space:]]+)*(table|database|schema|index|view|user|role)|truncate([[:space:]]|$)|delete[[:space:]]+from)'
 }
 
 # detect_danger <text>: sets DANGER when the text carries a blocked shape.
@@ -185,15 +199,7 @@ is_git_commit() {
     local base="${w[i]##*/}"
     base="${base##*[^[:alnum:]_-]}"
     [[ "$base" == git ]] || continue
-    j=$((i + 1))
-    while ((j < n)); do
-      case "${w[j]}" in
-        -C|-c|--git-dir|--work-tree|--exec-path|--namespace) j=$((j + 2)) ;;
-        --git-dir=*|--work-tree=*|--exec-path=*|--namespace=*|--no-pager|--bare|\
-        --no-optional-locks|--paginate|-p) j=$((j + 1)) ;;
-        *) break ;;
-      esac
-    done
+    j="$(git_subcommand_index "$1" "$i")" || return 1
     [[ "${w[j]:-}" == commit ]] && return 0
     return 1
   done

@@ -1,5 +1,5 @@
 /**
- * workflow.ts — the omp side of this playbook's three machine gates.
+ * workflow.ts — the omp side of this playbook's machine gates.
  *
  * omp discovers TypeScript/JavaScript hook factories under `.omp/hooks/pre/`
  * and binds them to every session, including task subagents. This factory maps
@@ -18,9 +18,9 @@
  * disk before the task result is.
  *
  * The shell scripts keep the logic and the tests (`test_gate.sh`,
- * `session-start.selftest.sh`) keep covering it. Keeping the bridge thin is
- * deliberate: omp's `tool_call` handlers fail closed, while a shell hook that
- * times out does not.
+ * `test_destructive_gate.sh`, `session-start.selftest.sh`) keep covering it.
+ * Keeping the bridge thin is deliberate: omp's `tool_call` handlers fail
+ * closed, while a shell hook that times out does not.
  *
  * No imports: omp runs this under Bun, and the scripts are resolved from this
  * file's own directory so the current working directory cannot change which
