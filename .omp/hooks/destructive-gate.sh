@@ -42,7 +42,10 @@ CMD="${1:-}"
 [[ -n "$CMD" ]] || exit 0
 
 # shellcheck source=lib/command-text.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/command-text.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/command-text.sh" || {
+  printf 'Blocked: missing hook helper lib/command-text.sh.\n' >&2
+  exit 2
+}
 
 is_sep() {
   case "$1" in
@@ -152,10 +155,17 @@ has_sql_destructive() {
     esac
   done
   ((client)) || return 1
+  local rc
   # Linear single-pass strip: a bash regex loop is quadratic on many comments.
-  sql="$(printf '%s' "$sql" | sed -E 's@/\*([^*]|\*+[^*/])*\*/@ @g')" || sql="$1"
+  # If sed fails, treat the command as dangerous rather than letting an
+  # obfuscated statement through.
+  sql="$(printf '%s' "$sql" | sed -E 's@/\*([^*]|\*+[^*/])*\*/@ @g')" || return 0
   printf '%s' "$sql" \
     | grep -qiE '(^|[^[:alnum:]_])(drop[[:space:]]+((temporary|materialized)[[:space:]]+)*(table|database|schema|index|view|user|role)|truncate([[:space:]]|$)|delete[[:space:]]+from)'
+  rc=$?
+  # 0 = match; 1 = no match; anything else is a tool error, so deny.
+  ((rc == 1)) && return 1
+  return 0
 }
 
 # detect_danger <text>: sets DANGER when the text carries a blocked shape.
