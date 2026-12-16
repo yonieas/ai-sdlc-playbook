@@ -296,8 +296,9 @@ commands: force-push, recursive forced `rm` (`-r`/`-R` with `-f`),
 (`DROP`/`TRUNCATE`/`DELETE FROM`, ignoring SQL comments). It has no
 authorization token — these are actions a human runs in their own terminal.
 Commands the workflow pre-authorizes pass by construction: the non-force
-`git push` calls, `gh pr merge` (with `--delete-branch`), and `gh issue close`
-used by `/skill:init-project`, `/skill:ship`, and `/skill:release`. Branch
+`git push` calls, `gh pr merge` (with `--delete-branch`), `gh issue close`, and
+`gh label create ... --force` used by `/skill:init-project`, `/skill:ship`, and
+`/skill:release`. Branch
 deletion via `git push origin --delete` is deliberately outside it: a text
 matcher cannot tell a merged change branch from an arbitrary delete.
 `deploy_command` is not guaranteed to be inspected: the skills may run it

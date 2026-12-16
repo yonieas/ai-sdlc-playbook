@@ -34,6 +34,9 @@ cd "$PROJECT_DIR" || exit 0
 CMD="${1:-}"
 [[ -n "$CMD" ]] || exit 0
 
+# shellcheck source=lib/command-text.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/command-text.sh"
+
 # Could this command be a commit? Containment first, then two narrow
 # allowances for commands that only *mention* a commit.
 #
@@ -71,11 +74,6 @@ CMD="${1:-}"
 # command assembled at run time (`eval "$A"`), `$'\x67it'`, and any non-shell
 # caller. A false ALLOW is not recoverable; a false deny is — rewrite the
 # command. Both classes are pinned in test_gate.sh.
-strip_noise() {
-  local s="$1"
-  s="${s//\\/}"; s="${s//\"/}"; s="${s//\'/}"; s="${s//\$/}"
-  printf '%s' "${s//$'\n'/ }"
-}
 
 # Subcommands that cannot create a commit. Conservative on purpose: unknown
 # means "refuse". commit, merge, rebase, cherry-pick, am and bisect are absent.
@@ -124,35 +122,10 @@ scan_git() {
   return 0
 }
 
-# Readers that only read. `man`, `less` and `more` are NOT here: `man -P
-# "cmd"`, and `less`'s `!cmd`, run a command — a reader with an exec option
-# becomes a wrapper.
-READERS=" cat column cut diff echo file fold grep head jq ls printf rg sort stat tail tr tree uniq wc yq "
-is_reader() { [[ "$READERS" == *" $1 "* ]]; }
-
 TEXT="$(strip_noise "$CMD")"
 # `-git` is a token too: `${X:-git commit}` splits to git+commit when evaluated.
 printf '%s' "$TEXT" | grep -qE '(^|[^[:alnum:]_])git([^[:alnum:]_-]|$)' || exit 0
 printf '%s' "$TEXT" | grep -qE '(^|[^[:alnum:]_-])(commit|--amend|-m|-F)([^[:alnum:]_-]|$)' || exit 0
-
-# Split the command at quote boundaries: QUOTED holds the inside of every
-# quoted segment, one per line; UNQUOTED holds the rest with each segment
-# replaced by a space. Pure bash: sed's `\n` replacement is not portable.
-split_quotes() {
-  local rest="$1" acc=""
-  while [[ "$rest" =~ ^([^\"]*)\"([^\"]*)\"(.*)$ ]]; do
-    acc+="${BASH_REMATCH[2]}"$'\n'
-    rest="${BASH_REMATCH[1]} ${BASH_REMATCH[3]}"
-  done
-  QUOTED="$acc"
-  acc=""
-  while [[ "$rest" =~ ^([^\']*)\'([^\']*)\'(.*)$ ]]; do
-    acc+="${BASH_REMATCH[2]}"$'\n'
-    rest="${BASH_REMATCH[1]} ${BASH_REMATCH[3]}"
-  done
-  QUOTED+="$acc"
-  UNQUOTED="$rest"
-}
 
 split_quotes "$CMD"
 if printf '%s\n' "$QUOTED" \

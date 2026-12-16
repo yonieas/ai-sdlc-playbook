@@ -273,9 +273,9 @@ promote:
 - It keeps the release branch as the current release line.
 
 To start the next version line, cut `release/<next>` from the integration
-branch, push it, and protect it like the other managed branches. Then update
-`release_branch` on a chore branch from your terminal and merge when CI is
-green.
+branch, push it, and protect it like the other managed branches. Then change
+`release_branch` on a chore branch based on the new release branch; that profile
+change reaches the integration branch at the next promotion.
 
 ### Resume, stops, and parallel mode
 
@@ -323,7 +323,8 @@ rsync -a "$PLAYBOOK/scripts/test-skill-snippets.sh" scripts/test-skill-snippets.
 3. Merge project-owned files by hand. Never copy `.omp/RULES.md`,
 `.omp/project-profile.md`, `CONTEXT.md`, or `README.md`; they hold project
 words. Take the current `Process`, `Invariants`, and readiness checklist from
-this playbook and keep your project values.
+this playbook and keep your project values. Add the `## Gotchas` bullet under
+*When you learn something* to `.omp/RULES.md` if your copy predates it.
 
 4. Commit from your terminal, push, and open a PR:
 

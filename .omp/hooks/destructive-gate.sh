@@ -41,31 +41,8 @@ set -uo pipefail
 CMD="${1:-}"
 [[ -n "$CMD" ]] || exit 0
 
-strip_noise() {
-  local s="$1"
-  s="${s//\\/}"; s="${s//\"/}"; s="${s//\'/}"; s="${s//\$/}"
-  s="${s//\`/}"; s="${s//(/}"; s="${s//)/}"
-  printf '%s' "${s//$'\n'/ }"
-}
-
-split_quotes() {
-  local rest="$1" acc=""
-  while [[ "$rest" =~ ^([^\"]*)\"([^\"]*)\"(.*)$ ]]; do
-    acc+="${BASH_REMATCH[2]}"$'\n'
-    rest="${BASH_REMATCH[1]} ${BASH_REMATCH[3]}"
-  done
-  QUOTED="$acc"
-  acc=""
-  while [[ "$rest" =~ ^([^\']*)\'([^\']*)\'(.*)$ ]]; do
-    acc+="${BASH_REMATCH[2]}"$'\n'
-    rest="${BASH_REMATCH[1]} ${BASH_REMATCH[3]}"
-  done
-  QUOTED+="$acc"
-  UNQUOTED="$rest"
-}
-
-READERS=" cat column cut diff echo file fold grep head jq ls printf rg sort stat tail tr tree uniq wc yq "
-is_reader() { [[ "$READERS" == *" $1 "* ]]; }
+# shellcheck source=lib/command-text.sh
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/command-text.sh"
 
 is_sep() {
   case "$1" in
@@ -175,9 +152,8 @@ has_sql_destructive() {
     esac
   done
   ((client)) || return 1
-  while [[ "$sql" =~ /\*([^*]|\*+[^*/])*\*/ ]]; do
-    sql="${sql/"${BASH_REMATCH[0]}"/ }"
-  done
+  # Linear single-pass strip: a bash regex loop is quadratic on many comments.
+  sql="$(printf '%s' "$sql" | sed -E 's@/\*([^*]|\*+[^*/])*\*/@ @g')" || sql="$1"
   printf '%s' "$sql" \
     | grep -qiE '(^|[^[:alnum:]_])(drop[[:space:]]+((temporary|materialized)[[:space:]]+)*(table|database|schema|index|view|user|role)|truncate([[:space:]]|$)|delete[[:space:]]+from)'
 }
@@ -211,7 +187,7 @@ deny() {
   exit 2
 }
 
-TEXT="$(strip_noise "$CMD")"
+TEXT="$(strip_noise "$CMD" shell)"
 detect_danger "$TEXT" || exit 0
 WHY="$DANGER"
 
@@ -219,7 +195,7 @@ WHY="$DANGER"
 # the surrounding command can execute it or is not a plain single command.
 split_quotes "$CMD"
 RAW="$UNQUOTED"
-OUT="$(strip_noise "$RAW")"
+OUT="$(strip_noise "$RAW" shell)"
 
 if detect_danger "$OUT"; then
   deny "$WHY"
