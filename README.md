@@ -339,6 +339,28 @@ gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
 cut and protect that branch after the merge. Start with `git switch
 "$INTEGRATION_BRANCH" && git pull --ff-only origin "$INTEGRATION_BRANCH"`.
 
+### Vendor stack-reference skills (optional)
+
+In an adopted repo, run:
+
+```text
+/skill:adopt-skill <source> <ref> [skill...]
+```
+
+It scans `.omp/project-profile.md` and the project manifests, proposes matching
+`SKILL.md` files from the pinned source, and stages one at a time in
+`.omp/skill-candidates/` after you confirm. It first adds that path to
+`.gitignore` if it is missing. You review the full file and
+checklist, then explicitly approve the install. Only then does it move the
+skill to `.omp/skills/` and check `omp skill list`. It excludes skills that
+duplicate gates 2–5 and never copies agents, hooks, rules, commands, memory, or
+MCP config. Each copied skill gets the upstream license and a `NOTICE.md`. It
+stops on an existing skill path instead of overwriting, and stops before commit.
+Commit through the normal flow.
+
+`/skill:init-project` does not call this skill. Keep the set small; each
+visible skill adds a catalog entry.
+
 ## Prerequisites
 
 ```bash
@@ -384,6 +406,7 @@ layout.
   context-budget.yml     optional 20% orchestrator cap
   project-profile.md     stack seam: commands, ports, globs, conventions
   skills/                feature · init-project · parallel · plan · build · ship · release
+                         · adopt-skill, plus optional vendored stack-reference skills
   agents/                implementer · validator · 4 reviewers
   hooks/pre/workflow.ts  maps session_start / tool_call / assistant_message
   hooks/*.sh             session-start · commit gate · destructive gate · validator sentinel
@@ -406,10 +429,11 @@ scripts/
   workflows/playbook.yml runs scripts/test.sh in this source repo
 ```
 
-The seven workflow skills have `hide: true`. They stay out of the skill catalog
-but run as `/skill:<name>`. Reviewers and the validator have no `edit` or `write`
-tools. There is no `CLAUDE.md` or memory file; `.omp/RULES.md` is the sticky
-rules file, and state lives on disk.
+The seven workflow skills and the optional `adopt-skill` helper have
+`hide: true`. They stay out of the skill catalog but run as `/skill:<name>`.
+Reviewers and the validator have no `edit` or `write` tools. There is no
+`CLAUDE.md` or memory file; `.omp/RULES.md` is the sticky rules file, and state
+lives on disk.
 
 ## Known boundaries
 
