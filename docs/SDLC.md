@@ -51,7 +51,9 @@ Four directories carry the workflow:
 
 **Gate 1 — requirements.** Not delegatable. This is where the contract is
 decided, and everything downstream is checked against it. An agent that
-interviews itself agrees with its own assumptions.
+interviews itself agrees with its own assumptions. Start `/skill:feature` in a
+fresh session after the interview when possible: the contract is already on
+disk, and the interview context is not needed for gates 2–7.
 
 **The ambiguity gate** replaces the plan review at gate 2. Before designing, the
 agent checks the contract for testability, contradictions, missing non-goals, and
@@ -250,7 +252,7 @@ changed source has no test" is not.
 
 ## Machine enforcement — the part that is not prose
 
-Four things must hold when nobody is watching. Each is a mechanism, not a rule.
+Five things must hold when nobody is watching. Each is a mechanism, not a rule.
 
 **Progress.** The `session_start` handler runs `session-start.sh`, which prints
 how far the plan has got, names the next task, and warns when the tree is dirty
@@ -286,6 +288,23 @@ The shell gate denies with exit code 2; the extension turns any non-zero into
 `{ block: true }`. omp makes a `tool_call` handler's error or timeout a block
 too, so a hung gate is shut, not open. That is why the gate does no network or
 test work; it hashes a diff and exits.
+
+**Destructive-command gate.** `destructive-gate.sh` runs beside the commit gate
+on every `bash` tool call. It refuses best-effort matches for direct destructive
+commands: force-push, recursive forced `rm` (`-r`/`-R` with `-f`),
+`docker compose down -v`, and destructive SQL through recognized DB clients
+(`DROP`/`TRUNCATE`/`DELETE FROM`, ignoring SQL comments). It has no
+authorization token — these are actions a human runs in their own terminal.
+Commands the workflow pre-authorizes pass by construction: the non-force
+`git push` calls, `gh pr merge` (with `--delete-branch`), and `gh issue close`
+used by `/skill:init-project`, `/skill:ship`, and `/skill:release`. Branch
+deletion via `git push origin --delete` is deliberately outside it: a text
+matcher cannot tell a merged change branch from an arbitrary delete.
+`deploy_command` is not guaranteed to be inspected: the skills may run it
+through a variable, and a literal run that matches a blocked shape is refused.
+The gate is a best-effort shell text guard, not a sandbox — a command assembled
+at run time, an unrecognized option spelling, or an unrecognized DB client can
+evade it, same boundary as the commit gate.
 
 **Branch protection.** The integration branch — and the release branch when one
 is configured — refuses direct pushes, and the required status check is
@@ -357,7 +376,8 @@ Three mechanisms make the plan hard to lie about:
 
 **Where a lesson goes.** Next to the thing it is about: a build detail into the
 profile, a domain term into `CONTEXT.md`, a decision into an ADR, a trap into a
-comment in the code or test that explains it. A note in the same file as its
+comment in the code or test that explains it, and a repeatable skill or agent
+failure into that file's `## Gotchas` section. A note in the same file as its
 subject cannot go stale on its own. This is why there is no `AGENT.md`.
 
 `docs/adr/` ships **empty on purpose**. It is where *this project* records why
@@ -494,10 +514,10 @@ stop leaning on it.
   postgres service. A browser test that never opens a browser is worse than no
   browser test.
 - The tests here cover the playbook's *mechanisms* (wrapper contract, commit
-  gate, CI generation). That omp invokes the extension on `session_start`,
-  `tool_call`, and `assistant_message` is harness behaviour these tests cannot reach —
-  verify it once, by making a real commit with no token and watching it be
-  refused.
+  gate, destructive gate, CI generation). That omp invokes the extension on
+  `session_start`, `tool_call`, and `assistant_message` is harness behaviour
+  these tests cannot reach — verify it once, by making a real commit with no
+  token and watching it be refused.
 - The commit gate matches the `bash` tool. A command assembled at run time (a
   variable holding `git commit`, `eval` of such a string, `$'\x67it'`) is not
   inspected; a literal `eval "git commit …"` is, by containment. The workflow's
@@ -507,6 +527,14 @@ stop leaning on it.
   simple reader command (`grep -r "git commit" docs`, `echo "git commit"`). An
   unquoted mention is refused — quote the text. Do not widen the matcher,
   because every new exception reopens a wrapper hole.
+- The destructive-command gate has the same `bash`-only, text-matching boundary.
+  It does not block branch deletion (`git push origin --delete`), merges, or
+  issue closes because the workflow pre-authorizes them. It recognizes a finite
+  list of DB clients and option spellings. `deploy_command` may run through a
+  variable, so its contents are not inspected when expanded that way; a literal
+  run that matches a blocked shape is refused. Scripts are not inspected either:
+  `bash scripts/verify/run.sh integration` passes without its contents being
+  read.
 - The autonomous merge needs branch protection that lets the PR author merge:
   `required_approving_review_count=0`. An org that requires approvals stops the
   run at gate 7 by design — `gh pr merge --admin` is not the workaround, because

@@ -205,3 +205,5 @@ to the PR body), anything deferred. Then read `.omp/skills/ship/SKILL.md` and
 start gate 5. Do not wait for the user: `/skill:ship` merges into the base branch
 under its own definition of ready. With a `release_branch`, that is the end of
 the feature; deployment happens when `/skill:release` promotes the release.
+
+## Gotchas

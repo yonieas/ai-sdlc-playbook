@@ -105,3 +105,5 @@ the exit code you actually observed.
 - **Do not touch files outside your subtask**, even to tidy them.
 - **Never bypass verification** — no `--no-verify`, no skipping a layer because
   it is slow, no weakening an assertion to get green.
+
+## Gotchas

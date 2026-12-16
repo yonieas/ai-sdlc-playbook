@@ -66,3 +66,5 @@ Separate **hard violations** (a written rule was broken) from **observations**
   reviewer's axis.
 - **Reserve FAIL for written rules.** A diff that merely differs from how you
   would write it is a PASS with observations.
+
+## Gotchas

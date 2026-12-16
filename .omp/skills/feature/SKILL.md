@@ -30,10 +30,12 @@ at gate 1, and this command carries the work to a merge.
 Read each file and follow it. Do not skip a gate and do not summarize one into
 the next.
 
-This command keeps every gate in one window. For the orchestrator's context
-budget, run gate 2 with `/skill:plan` and tell it the build session is budgeted
-— it stops after the plan — then start a fresh session for `/skill:build`:
-the plan is the position, and the remaining gates need no human.
+Start this command in a fresh session after the gate 1 interview when possible:
+the contract is on disk, and the interview context is not needed here. For the
+orchestrator's context budget, run gate 2 with `/skill:plan` and tell it the
+build session is budgeted — it stops after the plan — then start a fresh session
+for `/skill:build`: the plan is the position, and the remaining gates need no
+human.
 
 1. `.omp/skills/plan/SKILL.md` — gates 1-2: contract, ambiguity gate,
    architecture, GitHub issues, checklist, branch.
@@ -73,3 +75,5 @@ gates; that is the checkpoint this command removes.
 One block at the end: feature, branch, PR, merge commit, issues closed, GAP
 dispositions, layer results with exit codes, and where the work landed. With a
 release branch, say that deployment waits for `/skill:release`.
+
+## Gotchas

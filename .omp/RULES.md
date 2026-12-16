@@ -76,5 +76,6 @@ Write it next to the thing it is about — not in a journal:
 - Domain term → `CONTEXT.md`
 - Why we chose X over Y → an ADR
 - A trap another agent would hit → a comment in the code or test that explains it
+- A repeatable skill or agent failure → a line in that skill's or agent's `## Gotchas` section
 
 A note in the same file as its subject cannot go stale on its own.
