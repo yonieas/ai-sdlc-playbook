@@ -32,7 +32,10 @@ SENTINEL="$GIT_DIR/workflow-validator-pass"
 
 # Shared with commit-gate.sh — see lib/diff-hash.sh for what is hashed and why.
 # shellcheck source=lib/diff-hash.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diff-hash.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diff-hash.sh" || {
+  printf 'Blocked: missing hook helper lib/diff-hash.sh.\n' >&2
+  exit 2
+}
 
 # The verdict contract the validator must emit. Read this exact phrasing in
 # .omp/agents/validator.md — keep the two in sync.

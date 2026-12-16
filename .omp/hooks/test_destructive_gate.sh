@@ -101,6 +101,22 @@ for cmd in 'echo "$(rm -rf /)"' 'echo "`rm -rf /`"' \
   expect_deny "$cmd"
 done
 
+# --- 4. missing helper and failing sed fail closed -------------------------
+TMP="$(mktemp -d)"
+cp "$GATE" "$TMP/destructive-gate.sh"
+(bash "$TMP/destructive-gate.sh" 'echo ok' >/dev/null 2>&1); r=$?
+rm -rf "$TMP"
+[[ "$r" == "2" ]] && pass "missing-helper-fails-closed" "$r" \
+  || fail "missing-helper-fails-closed" "$r — gate failed open without lib/command-text.sh"
+
+FAKE="$(mktemp -d)"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$FAKE/sed"
+chmod +x "$FAKE/sed"
+PATH="$FAKE:$PATH" bash "$GATE" 'psql -c "DROP/**/TABLE users"' >/dev/null 2>&1; r=$?
+rm -rf "$FAKE"
+[[ "$r" == "2" ]] && pass "sed-failure-fails-closed" "$r" \
+  || fail "sed-failure-fails-closed" "$r — obfuscated SQL passed when sed failed"
+
 if [[ $FAILED -eq 0 ]]; then
   printf 'PASS  destructive-gate\n      direct destructive commands deny; pre-authorized flows pass\n'
   exit 0

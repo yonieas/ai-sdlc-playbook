@@ -297,10 +297,10 @@ commands: force-push, recursive forced `rm` (`-r`/`-R` with `-f`),
 authorization token — these are actions a human runs in their own terminal.
 Commands the workflow pre-authorizes pass by construction: the non-force
 `git push` calls, `gh pr merge` (with `--delete-branch`), `gh issue close`, and
-`gh label create ... --force` used by `/skill:init-project`, `/skill:ship`, and
-`/skill:release`. Branch
-deletion via `git push origin --delete` is deliberately outside it: a text
-matcher cannot tell a merged change branch from an arbitrary delete.
+`gh label create ... --force` used by `/skill:init-project`, `/skill:plan`, and
+`/skill:ship`. Branch deletion via `git push origin --delete` is deliberately
+outside it: a text matcher cannot tell a merged change branch from an arbitrary
+delete.
 `deploy_command` is not guaranteed to be inspected: the skills may run it
 through a variable, and a literal run that matches a blocked shape is refused.
 The gate is a best-effort shell text guard, not a sandbox — a command assembled

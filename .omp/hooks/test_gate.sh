@@ -400,6 +400,23 @@ r="$(run_gate 'git commit -m x')"
 [[ "$r" == "2" ]] && pass "still-denies-dirty-without-verdict" "$r" \
   || fail "still-denies-dirty-without-verdict" "$r"
 
+# --- 18. missing shared helpers fail closed ---------------------------------
+MISS="$(mktemp -d)"
+cp "$GATE" "$MISS/commit-gate.sh"
+(bash "$MISS/commit-gate.sh" 'git commit -m x' >/dev/null 2>&1); rc=$?
+rm -rf "$MISS"
+[[ "$rc" == "2" ]] && pass "missing-command-text-fails-closed" "$rc" \
+  || fail "missing-command-text-fails-closed" "$rc — gate failed open without lib/command-text.sh"
+
+MISS="$(mktemp -d)"
+mkdir -p "$MISS/lib"
+cp "$GATE" "$MISS/commit-gate.sh"
+cp "$HOOKS_DIR/lib/command-text.sh" "$MISS/lib/"
+(OMP_PROJECT_DIR="$REPO" bash "$MISS/commit-gate.sh" 'git commit -m x' >/dev/null 2>&1); rc=$?
+rm -rf "$MISS"
+[[ "$rc" == "2" ]] && pass "missing-diff-hash-fails-closed" "$rc" \
+  || fail "missing-diff-hash-fails-closed" "$rc — gate failed open without lib/diff-hash.sh"
+
 if [[ $FAILED -eq 0 ]]; then
   printf 'PASS  commit-gate\n      the gate denies without a verdict and allows with one\n'
   exit 0

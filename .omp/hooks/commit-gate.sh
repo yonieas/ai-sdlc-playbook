@@ -35,7 +35,10 @@ CMD="${1:-}"
 [[ -n "$CMD" ]] || exit 0
 
 # shellcheck source=lib/command-text.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/command-text.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/command-text.sh" || {
+  printf 'Blocked: missing hook helper lib/command-text.sh.\n' >&2
+  exit 2
+}
 
 # Could this command be a commit? Containment first, then two narrow
 # allowances for commands that only *mention* a commit.
@@ -171,7 +174,10 @@ SENTINEL="$GIT_DIR/workflow-validator-pass"
 # Resolved from the script's own location, NOT $PROJECT_DIR: the lib ships
 # with the hook, and $PROJECT_DIR points at the repo being worked on.
 # shellcheck source=lib/diff-hash.sh
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diff-hash.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/diff-hash.sh" || {
+  printf 'Blocked: missing hook helper lib/diff-hash.sh.\n' >&2
+  exit 2
+}
 
 deny() {
   printf '%s\n' "$1" >&2
