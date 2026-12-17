@@ -126,7 +126,7 @@ required-checks list empty. Once CI has run on this PR:
 
 ```bash
 gh pr view --json statusCheckRollup \
-  --jq '[.statusCheckRollup[] | (.name // .context)] | unique'   # real context strings
+  --jq '[.statusCheckRollup[] | (.name // .context) | select(test("(^|/) *verify$"))] | unique'   # verify, or CI / verify
 for B in "$BASE" "$INTEGRATION_BRANCH"; do
   [[ -n "$B" ]] || continue
   gh api "repos/{owner}/{repo}/branches/$B/protection" --jq '.required_status_checks.contexts // []'
@@ -140,13 +140,17 @@ full protection `PUT` turns it on, so send the four fields again (the values
 `/skill:init-project` set):
 
 ```bash
-CTX="<the name printed above>"
+CTX="<the verify name printed above>"
 BODY="$(jq -cn --arg c "$CTX" '{enforce_admins:true,required_pull_request_reviews:{required_approving_review_count:0},required_status_checks:{strict:true,contexts:[$c]},restrictions:null}')"
 for B in "$BASE" "$INTEGRATION_BRANCH"; do
   [[ -n "$B" ]] || continue
   gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" --input - <<<"$BODY"
 done
 ```
+
+Pick `verify`, not `changes`: `changes` only detects paths and always passes. A
+`verify` skipped for a docs/playbook-only change reports success, so it still
+satisfies branch protection.
 
 Both branches need the check: feature PRs are tested against the release branch,
 and the promotion PR is tested against the integration branch. After this,

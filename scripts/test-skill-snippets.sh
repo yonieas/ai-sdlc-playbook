@@ -80,8 +80,10 @@ expect "rollup: skipped and neutral are green" 'true' \
 
 expect "names: empty rollup" '[]' \
   "$(printf '{"statusCheckRollup":[]}' | jq -c "$NAMES")"
-expect "names: dedupe check run name and status context" '["ci/x","test"]' \
-  "$(printf '{"statusCheckRollup":[{"name":"test"},{"context":"ci/x"},{"name":"test"}]}' | jq -c "$NAMES")"
+expect "names: select verify and dedupe check run name and status context" '["CI / verify","verify"]' \
+  "$(printf '{"statusCheckRollup":[{"name":"changes"},{"name":"verify"},{"context":"CI / verify"},{"name":"verify"}]}' | jq -c "$NAMES")"
+expect "names: changes-only yields empty" '[]' \
+  "$(printf '{"statusCheckRollup":[{"name":"changes"}]}' | jq -c "$NAMES")"
 
 if [[ $FAILED -eq 0 ]]; then
   printf '\nPASS  skill shell snippets\n'

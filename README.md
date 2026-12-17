@@ -241,9 +241,13 @@ Every GAP is fixed or filed as a linked `follow-up` issue.
 
 ### 5. Gate 6 — CI
 
-The same `layers.conf` commands run on a clean machine in CI. If branch
-protection does not yet require the status check, `/skill:ship` installs it now,
-while its name is observable.
+The same `layers.conf` commands run on a clean machine in CI. When a PR changes
+only `docs/`, `.omp/`, `.claude/`, `.agents/`, or root Markdown files other than
+`README.md`, the `verify` job is skipped and the workflow reports it as skipped,
+which GitHub treats as success. The workflow always triggers: a workflow-level
+`paths-ignore` would leave the required check pending and block the merge. If
+branch protection does not yet require the status check, `/skill:ship` installs
+it now, while its name is observable.
 
 ### 6. Gate 7 — merge
 
