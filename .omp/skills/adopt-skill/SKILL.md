@@ -20,9 +20,13 @@ the source as a plugin or package and never runs source code.
 - `ref`: an exact tag or commit. Do not use a moving branch.
 - `skill...`: optional candidate names. Without names, scan and propose.
 
-If `source` or `ref` is missing, stop and ask the user. If
-`.omp/project-profile.md` is still the shipped template, stop and tell the
-user to run `/skill:init-project` first.
+If `source` or `ref` is missing, stop and ask the user. If `initialized` in
+`.omp/project-profile.md` is not `true`, stop and tell the user to run
+`/skill:init-project` first. Read it the same way the workflow does:
+
+```bash
+INITIALIZED="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get initialized)"
+```
 
 ## 1. Resolve the pinned source
 

@@ -61,7 +61,9 @@ omp
 
 It asks about the profile field by field. Answer each field. The shipped values
 are a house default (pnpm + Next.js `web/` + FastAPI `api/` + Postgres), not a
-guess about your project.
+guess about your project. The setup commit also sets `initialized: true` in the
+profile, so later runs know setup is done. The copy also carries the playbook
+release in `.omp/playbook-version`.
 
 | Field | Meaning |
 |---|---|
@@ -310,9 +312,11 @@ diff -ru .omp/agents "$PLAYBOOK/.omp/agents"
 diff -u docs/SDLC.md "$PLAYBOOK/docs/SDLC.md"
 diff -u scripts/test.sh "$PLAYBOOK/scripts/test.sh"
 diff -u scripts/test-skill-snippets.sh "$PLAYBOOK/scripts/test-skill-snippets.sh"
+diff -u .omp/playbook-version "$PLAYBOOK/.omp/playbook-version"
 
 rsync -a "$PLAYBOOK/.omp/skills/" .omp/skills/
 rsync -a "$PLAYBOOK/.omp/context-budget.yml" .omp/
+rsync -a "$PLAYBOOK/.omp/playbook-version" .omp/
 rsync -a "$PLAYBOOK/.omp/hooks/" .omp/hooks/
 rsync -a "$PLAYBOOK/.omp/agents/" .omp/agents/
 rsync -a "$PLAYBOOK/docs/SDLC.md" docs/SDLC.md   # only if not localized
@@ -338,6 +342,16 @@ gh pr create --base "${INTEGRATION_BRANCH:-main}" --fill
 5. After merge, run `bash scripts/test.sh`. If this update adds `release_branch`,
 cut and protect that branch after the merge. Start with `git switch
 "$INTEGRATION_BRANCH" && git pull --ff-only origin "$INTEGRATION_BRANCH"`.
+
+### Playbook version
+
+`.omp/playbook-version` holds the playbook release this repo copied: a plain
+semver string such as `0.1.0`. It is playbook-owned, so adoption copies it and
+an update overwrites it with the source value; do not put project values in it.
+
+Playbook releases set `.omp/playbook-version` to the version and tag the commit
+`v<version>`. To find where a repo adopted, read that file and compare with the
+source tag.
 
 ### Vendor stack-reference skills (optional)
 
@@ -405,6 +419,7 @@ layout.
   config.yml             project settings
   context-budget.yml     optional 20% orchestrator cap
   project-profile.md     stack seam: commands, ports, globs, conventions
+  playbook-version       the ai-sdlc-playbook release this repo copied
   skills/                feature · init-project · parallel · plan · build · ship · release
                          · adopt-skill, plus optional vendored stack-reference skills
   agents/                implementer · validator · 4 reviewers
