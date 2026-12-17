@@ -281,8 +281,8 @@ to update: both `PUT` and `PATCH` on `/protection/required_status_checks` return
 
 ```bash
 gh pr view --json statusCheckRollup \
-  --jq '[.statusCheckRollup[] | (.name // .context)] | unique'   # real context strings
-CTX="<the name printed above>"
+  --jq '[.statusCheckRollup[] | (.name // .context) | select(test("(^|/) *verify$"))] | unique'   # verify, or CI / verify
+CTX="<the verify name printed above>"
 BODY="$(jq -cn --arg c "$CTX" '{enforce_admins:true,required_pull_request_reviews:{required_approving_review_count:0},required_status_checks:{strict:true,contexts:[$c]},restrictions:null}')"
 for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
   gh api -X PUT "repos/{owner}/{repo}/branches/$B/protection" --input - <<<"$BODY"
@@ -296,6 +296,10 @@ for B in "$INTEGRATION_BRANCH" ${RELEASE_BRANCH:+"$RELEASE_BRANCH"}; do
   gh api "repos/{owner}/{repo}/branches/$B/protection" --jq '.enforce_admins, .required_pull_request_reviews'
 done
 ```
+
+Pick `verify`, not `changes`: `changes` only detects paths and always passes. A
+`verify` skipped for a docs/playbook-only change reports success, so it still
+satisfies branch protection.
 
 If it did not apply — a free plan, a private repo on an org without the feature,
 a token missing scope — **say so plainly**. A silent failure here means the
