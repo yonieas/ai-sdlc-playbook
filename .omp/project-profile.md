@@ -11,6 +11,7 @@ is not:
 | `integration_branch` | `session-start.sh --check`, `/skill:plan`, `/skill:ship`, `/skill:release`, `standards-reviewer`, `generate-ci.py` |
 | `release_branch` | `session-start.sh --check`, `/skill:plan`, `/skill:ship`, `/skill:release`, `standards-reviewer` |
 | `commit_attribution` | `/skill:build`, `standards-reviewer`, `/skill:init-project` |
+| `initialized` | `/skill:init-project`, `/skill:adopt-skill` — setup state, set by the setup commit |
 | `test_globs` | `verify/new-tests.sh` — the revert check selects test files with it |
 | `deploy_command` | `/skill:ship` when there is no release branch; `/skill:release` at promotion |
 | `frontend_dir`, `backend_dir`, `package_manager`, `runtime`, `infra`, `ports` | prose only — context for the agents; no script reads them |
@@ -36,7 +37,13 @@ GAP that blocks merge.
 integration_branch: main          # the trunk. A release branch merges here.
 release_branch:                   # changes merge here FIRST. Empty = straight to integration_branch.
 commit_attribution: none          # none | co-authored-by
+initialized: false                # setup state: /skill:init-project sets true in the setup commit
 ```
+
+`initialized` is state, not a choice. A fresh copy starts `false`; the setup
+commit carries `true`. `/skill:init-project` and `/skill:adopt-skill` use it to
+tell a configured repo from a fresh copy.
+
 
 `release_branch` is a branch name, by convention `release/<semantic-version>`
 (e.g. `release/0.1.0`). When it is set, `feat|fix|chore/<slug>` branches merge

@@ -8,8 +8,14 @@ hide: true
 
 Once per repo. Takes a bare directory to a repo the pipeline can run in.
 
-**Idempotent.** If `project-profile.md` exists, ask before overwriting. Running
-this twice must not damage anything.
+**Idempotent.** Check the mark before starting:
+
+```bash
+INITIALIZED="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get initialized)"
+```
+
+If `INITIALIZED` is `true`, setup was committed; ask before overwriting. If it is
+`false` or empty, run the setup. Running this twice must not damage anything.
 
 ## Read first
 
@@ -21,7 +27,8 @@ this twice must not damage anything.
 ### 1. Fill the profile — line by line, out loud
 
 Walk the user through `.omp/project-profile.md` field by field and confirm each.
-The shipped values are a **house default** (pnpm + Next.js in `web/` + FastAPI
+Skip `initialized`: it is the setup state mark, not a field to confirm. The
+shipped values are a **house default** (pnpm + Next.js in `web/` + FastAPI
 in `api/` + Postgres). They are a starting point, not an assumption.
 
 Do not skip this and do not batch it into one "ok?". Every field you leave
@@ -174,8 +181,10 @@ Write `.nvmrc` from `runtime` in the profile, because `generate-ci.py` points
 
 ### 4. Commit the setup — from your own terminal
 
-Ask the user to run this block. The commit gate refuses agent-run commits
-without a validator verdict, and no subtask exists yet:
+Once the profile, rules, layers, and CI are ready, set `initialized: true` in
+`.omp/project-profile.md` so the setup commit carries the mark. Ask the user to
+run this block. The commit gate refuses agent-run commits without a validator
+verdict, and no subtask exists yet:
 
 ```bash
 INTEGRATION_BRANCH="$(source .omp/hooks/lib/profile.sh; PROJECT_DIR="$PWD" profile_get integration_branch)"
@@ -188,7 +197,8 @@ git commit -m "chore: configure ai-sdlc-playbook"
 
 Do not continue until those paths are clean. If the user cannot run it now, stop:
 the first gate-3 commit would be refused, and the build would open on a dirty
-tree.
+tree. Reset `initialized` to `false` before you stop, so the next run does not
+mistake the uncommitted mark for a finished setup.
 
 ### 5. Create the repo and protect the branch
 
@@ -320,8 +330,8 @@ Print exactly:
   `create-design-md`, `emil-design-eng`, Playwright (Node for L4, Python for
   L5), and `gh`
 - `run.sh --selftest` result, with its exit code
-- setup commit: made from the user's terminal, and the tree clean for the paths
-  in step 4
+- setup commit: made from the user's terminal with `initialized: true`, and the
+  tree clean for the paths in step 4
 - release branch: created and pushed when `release_branch` is set, or "main-only"
   when it is empty
 - branch protection: applied to the integration branch and, when set, the release
