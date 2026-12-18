@@ -1,27 +1,20 @@
-# Orchestrator context budget — opt-in, not loaded by default.
+# Context budget overlay — opt-in. This project already loads the same
+# compaction settings from .omp/config.yml; pass --config for projects that
+# copy only this file.
 #
-#   omp --config .omp/context-budget.yml
-#
-# Keep the main session under 20% of its window. The orchestrator is already a
-# scheduler; this makes the cap real.
-#
-# thresholdPercent triggers context maintenance at 20% of the model window.
-# keepRecentTokens stays at omp's default: the runtime clamps the recent window
-# to the post-pass target, so the default does not block progress on a 128k
-# window.
-#
-# Subagents read the parent's live thresholds, so the entries below put
-# implementers, validators and reviewers back on a late trigger; without them a
-# subtask would compact at 20%.
+# Human/main sessions compact at 150k total tokens (upper smart-zone edge).
+# Task subagents compact at 100k total tokens. No model ids are assumed. Fixed
+# triggers include system prompt and tool definitions (~17.5k baseline here).
 compaction:
-  thresholdPercent: 20
+  thresholdTokens: 150000
+  handoffSaveToDisk: true
 
 task:
   agentCompactionThresholdOverrides:
-    task: "90%"
-    implementer: "90%"
-    validator: "90%"
-    spec-reviewer: "90%"
-    standards-reviewer: "90%"
-    security-reviewer: "90%"
-    ponytail-reviewer: "90%"
+    task: 100000
+    implementer: 100000
+    validator: 100000
+    spec-reviewer: 100000
+    standards-reviewer: 100000
+    security-reviewer: 100000
+    ponytail-reviewer: 100000

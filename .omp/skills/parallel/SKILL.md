@@ -67,10 +67,13 @@ herdr agent start w-<short> --kind omp --pane <pane-id>
 Base on `origin/$BASE`, not the local ref: the merge is a remote event, so the
 local branch is stale until fetched.
 
-Do not pass `--config .omp/context-budget.yml` here. The worker runs
-`/skill:plan` first, and that gate reads the contract in full — the one read the
-20% cap must not compact mid-way. The cap belongs to a build-only session; a
-parallel worker keeps the host default and restarts fresh on a budget stop (§7).
+Workers inherit the project `.omp/config.yml` caps automatically: the main
+session at 150k total tokens and task subagents at 100k. The worker runs
+`/skill/plan` first under the main cap; keep the frozen contract read within
+that budget and let the plan hand plan lines to each implementer. If the project
+config lacks the cap block (an older adopter), pass the matching overlay when
+starting or restarting the worker:
+`--config "<worktree>/.omp/context-budget.yml"`.
 
 Take the pane id from the JSON response. Never create a 4th when one parks — no
 backfill in this version. A failed create after the human verified the repo may
@@ -119,8 +122,10 @@ herdr agent start w-<short> --kind omp --pane <pane-id> -- \
 ```
 
 This session is post-plan, so the cap is safe here: it reads the plan, not the
-contract. Never `omp -c`, `--resume`, or `--restore` it: they bring the old
-context back and defeat the restart. The plan holds the position.
+contract. With the project cap block present, the overlay passed below mirrors
+the same caps and is harmless; on an older adopter it supplies them. Never
+`omp -c`, `--resume`, or `--restore` it: they bring the old context back and
+defeat the restart. The plan holds the position.
 
 ## 8. Merge — gate 7, one PR at a time
 The coordinator's, in fan-out order, following `.omp/skills/ship/SKILL.md` gate 7

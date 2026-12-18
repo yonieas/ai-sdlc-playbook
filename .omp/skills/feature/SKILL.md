@@ -31,11 +31,13 @@ Read each file and follow it. Do not skip a gate and do not summarize one into
 the next.
 
 Start this command in a fresh session after the gate 1 interview when possible:
-the contract is on disk, and the interview context is not needed here. For the
-orchestrator's context budget, run gate 2 with `/skill:plan` and tell it the
-build session is budgeted — it stops after the plan — then start a fresh session
-for `/skill:build`: the plan is the position, and the remaining gates need no
-human.
+the contract is on disk, and the interview context is not needed here. Context
+caps from `.omp/config.yml` apply automatically (150k main, 100k task
+subagents). For a fresh build scheduler, ask `/skill:plan` to stop after the
+plan — tell it the build session is budgeted — then start a fresh session for
+`/skill:build`: the plan is the position, and the remaining gates need no human.
+For an older adopter whose config lacks the caps, start sessions with
+`omp --config .omp/context-budget.yml`.
 
 1. `.omp/skills/plan/SKILL.md` — gates 1-2: contract, ambiguity gate,
    architecture, GitHub issues, checklist, branch.
