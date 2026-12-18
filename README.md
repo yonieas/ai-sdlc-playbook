@@ -219,14 +219,17 @@ Plan does these steps:
   same commit.
 - Three failures on one subtask stop the run and revise the plan.
 
-For a 20% orchestrator context cap, use:
+Project `.omp/config.yml` caps human/main sessions at 150k total context tokens
+and task subagents at 100k. `.omp/context-budget.yml` mirrors the same values as
+an overlay for existing adopters whose project config does not have the cap
+block:
 
 ```bash
 omp --config .omp/context-budget.yml
 ```
 
-Or run `/skill:plan` with a budgeted build session, then start a fresh session
-for `/skill:build`.
+For extra headroom, run `/skill:plan` first, then start a fresh session for
+`/skill:build`.
 
 ### 4. Gate 5 — review
 
@@ -333,6 +336,10 @@ rsync -a "$PLAYBOOK/scripts/test-skill-snippets.sh" scripts/test-skill-snippets.
 words. Take the current `Process`, `Invariants`, and readiness checklist from
 this playbook and keep your project values. Add the `## Gotchas` bullet under
 *When you learn something* to `.omp/RULES.md` if your copy predates it.
+`.omp/config.yml` is project-owned too: keep your settings but merge the
+`compaction` and `task.agentCompactionThresholdOverrides` blocks from the
+playbook's `.omp/config.yml`. If you only rsynced the overlay, start sessions
+with `omp --config .omp/context-budget.yml` until the block is merged.
 
 4. Commit from your terminal, push, and open a PR:
 
@@ -421,7 +428,7 @@ layout.
 .omp/
   RULES.md               invariants and pointers, sticky on every request
   config.yml             project settings
-  context-budget.yml     optional 20% orchestrator cap
+  context-budget.yml     optional compaction overlay (mirrors config.yml caps)
   project-profile.md     stack seam: commands, ports, globs, conventions
   playbook-version       the ai-sdlc-playbook release this repo copied
   skills/                feature · init-project · parallel · plan · build · ship · release

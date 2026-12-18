@@ -1,14 +1,20 @@
-# Orchestrator context budget — opt-in, not loaded by default.
+# Context budget overlay — opt-in. This project already loads the same
+# compaction settings from .omp/config.yml; pass --config for projects that
+# copy only this file.
 #
-#   omp --config .omp/context-budget.yml
-#
-# Keep sessions inside the ~100k smart-zone budget with one model-agnostic
-# fixed cap. It applies to any provider or model with a 1M window; no model ids
-# are assumed. Fixed triggers count system prompt and tool definitions, so
-# leave room for the measured baseline (about 17.5k tokens here).
-#
-# Subagents inherit this threshold. Do not add
-# task.agentCompactionThresholdOverrides entries unless a specific agent needs
-# a different budget; they outrank compaction thresholds for that agent.
+# Human/main sessions compact at 150k total tokens (upper smart-zone edge).
+# Task subagents compact at 100k total tokens. No model ids are assumed. Fixed
+# triggers include system prompt and tool definitions (~17.5k baseline here).
 compaction:
-  thresholdTokens: 100000
+  thresholdTokens: 150000
+  handoffSaveToDisk: true
+
+task:
+  agentCompactionThresholdOverrides:
+    task: 100000
+    implementer: 100000
+    validator: 100000
+    spec-reviewer: 100000
+    standards-reviewer: 100000
+    security-reviewer: 100000
+    ponytail-reviewer: 100000

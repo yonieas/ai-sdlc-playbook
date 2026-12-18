@@ -24,17 +24,22 @@ You hold only: the subtask list, the verdicts, and the GAP list.
 
 ## Context budget
 
-**Stay under 20% of your window.**
+**Stay inside the project caps.** `.omp/config.yml` sets them for every session
+in this repo:
 
+- **This scheduler (main session): 150k total context tokens.** A compaction
+  summary ends this session: finish the current subtask, commit, and stop with
+  the position. Rerun `/skill:build`.
+- **Task subagents: 100k total context tokens.** Implementers, validators, and
+  reviewers are not exempt. Give each one its plan lines, AC ids, and paths —
+  not the whole contract.
+- **The caps live in `.omp/config.yml`.** Adopter repos whose config lacks the
+  block can pass the matching overlay:
+  `omp --config .omp/context-budget.yml`.
 - **The contract is not yours to read.** `docs/Requirements.md` and
   `docs/Architecture.md` go to the implementer and the reviewers. Your plan
   lines carry the `AC-n` ids; hand those over instead of re-reading the
   criteria.
-- **A compaction summary ends this session.** When one appears, finish the
-  current subtask, commit, and stop with the position. Rerun `/skill:build`.
-- **The hard cap is opt-in.** `omp --config .omp/context-budget.yml` sets a 20%
-  maintenance threshold and exempts the implementer and reviewer agents at 90%,
-  so the cap lands on the scheduler, not on the work.
 
 ## Resume first
 

@@ -316,9 +316,12 @@ Then read `.omp/skills/build/SKILL.md` and start gate 3. Do not ask for approval
 of the plan. The ambiguity gate is where a wrong plan is caught now; a second
 human checkpoint here is the cost this workflow removes.
 
-If the prompt says the build session is budgeted (`.omp/context-budget.yml`),
-stop here instead: report the plan path and subtasks. The next session runs
-`/skill:build` with the overlay, and the plan is the position.
+`.omp/config.yml` applies context caps to every session automatically (150k
+main, 100k task subagents). If the prompt asks for a fresh build scheduler (for
+example, "the build session is budgeted"), stop here instead: report the plan
+path and subtasks. The next session runs `/skill:build`; the plan is the
+position. The overlay `.omp/context-budget.yml` supplies the same caps for an
+older adopter whose project config lacks the block.
 
 If this is a resumed feature (step 7), skip the printing and continue to
 `/skill:build`.

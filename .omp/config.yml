@@ -7,3 +7,20 @@
 # this line keeps the workflow working when a user-level setting turns them off.
 skills:
   enableSkillCommands: true
+
+# Context budget: human/main sessions compact at 150k total tokens; task
+# subagents compact at 100k. No model ids are assumed. Fixed triggers include
+# system prompt and tool definitions (~17.5k baseline here).
+compaction:
+  thresholdTokens: 150000
+  handoffSaveToDisk: true
+
+task:
+  agentCompactionThresholdOverrides:
+    task: 100000
+    implementer: 100000
+    validator: 100000
+    spec-reviewer: 100000
+    standards-reviewer: 100000
+    security-reviewer: 100000
+    ponytail-reviewer: 100000
