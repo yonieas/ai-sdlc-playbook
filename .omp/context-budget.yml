@@ -2,26 +2,13 @@
 #
 #   omp --config .omp/context-budget.yml
 #
-# Keep the main session under 20% of its window. The orchestrator is already a
-# scheduler; this makes the cap real.
+# Keep sessions inside the ~100k smart-zone budget with one model-agnostic
+# fixed cap. It applies to any provider or model with a 1M window; no model ids
+# are assumed. Fixed triggers count system prompt and tool definitions, so
+# leave room for the measured baseline (about 17.5k tokens here).
 #
-# thresholdPercent triggers context maintenance at 20% of the model window.
-# keepRecentTokens stays at omp's default: the runtime clamps the recent window
-# to the post-pass target, so the default does not block progress on a 128k
-# window.
-#
-# Subagents read the parent's live thresholds, so the entries below put
-# implementers, validators and reviewers back on a late trigger; without them a
-# subtask would compact at 20%.
+# Subagents inherit this threshold. Do not add
+# task.agentCompactionThresholdOverrides entries unless a specific agent needs
+# a different budget; they outrank compaction thresholds for that agent.
 compaction:
-  thresholdPercent: 20
-
-task:
-  agentCompactionThresholdOverrides:
-    task: "90%"
-    implementer: "90%"
-    validator: "90%"
-    spec-reviewer: "90%"
-    standards-reviewer: "90%"
-    security-reviewer: "90%"
-    ponytail-reviewer: "90%"
+  thresholdTokens: 100000
